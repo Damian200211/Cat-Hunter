@@ -587,25 +587,22 @@ def draw_level_tiles(
         bubble_x = (int(global_time * 10) + gx * 5) % (TILE_SIZE - 4) + 2
         canvas.set_at((sx + bubble_x, sy + 4 + wave), (235, 255, 240))
 
-    # When the next instruction enters view, retire the previous one.
-    for hx, hy, text in reversed(level.hints):
+    # Anchor tips to their fixed world position (hx, hy) so they never follow the camera.
+    viewport = pygame.Rect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT)
+    for hx, hy, text in level.hints:
         sx = int(round(hx - cam_x))
-        sy = max(25, int(round(hy - cam_y)))
-        if -140 < sx < VIRTUAL_WIDTH - 40:
-            # Keep hints readable when the camera pans down to the floor.
-            sx = max(10, sx)
-            tw, th = font_sm.size(text)
-            if sx + tw > VIRTUAL_WIDTH - 6:
-                continue
-            box_rect = pygame.Rect(sx - 5, sy - 3, tw + 10, th + 6)
-            if hide_hint_rect is not None and box_rect.colliderect(hide_hint_rect):
-                continue
-            bg = pygame.Surface((box_rect.w, box_rect.h), pygame.SRCALPHA)
-            bg.fill((8, 11, 22, 220))
-            pygame.draw.rect(bg, (85, 175, 220, 210), (0, 0, box_rect.w, box_rect.h), 1)
-            canvas.blit(bg, (box_rect.x, box_rect.y))
-            draw_text_outlined(canvas, text, font_sm, (245, 250, 255), sx, sy, shadow_offset=1)
-            break
+        sy = int(round(hy - cam_y))
+        tw, th = font_sm.size(text)
+        box_rect = pygame.Rect(sx - 5, sy - 3, tw + 10, th + 6)
+        if not box_rect.colliderect(viewport):
+            continue
+        if hide_hint_rect is not None and box_rect.colliderect(hide_hint_rect):
+            continue
+        bg = pygame.Surface((box_rect.w, box_rect.h), pygame.SRCALPHA)
+        bg.fill((8, 11, 22, 220))
+        pygame.draw.rect(bg, (85, 175, 220, 210), (0, 0, box_rect.w, box_rect.h), 1)
+        canvas.blit(bg, (box_rect.x, box_rect.y))
+        draw_text_outlined(canvas, text, font_sm, (245, 250, 255), sx, sy, shadow_offset=1)
 
     for i, cp in enumerate(level.checkpoints):
         if i not in activated_checkpoints:
