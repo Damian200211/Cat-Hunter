@@ -498,20 +498,23 @@ class MutatedRat:
         on_spit: callable | None,
     ) -> None:
         is_overlord = self.kind == "rat_overlord"
+        enraged = is_overlord and self.hp <= 3
         self.action_timer -= dt
         if self.action_timer <= 0.0:
             self.facing = 1 if dx >= 0 else -1
             roll = random.random()
-            if roll < 0.42:
-                for spread in (-1.0, 0.0, 1.0):
+            if roll < 0.45:
+                spreads = (-1.5, -0.5, 0.5, 1.5) if enraged else (-1.0, 0.0, 1.0)
+                for spread in spreads:
                     if is_overlord:
-                        ang = math.atan2(dy, dx) + spread * 0.28
+                        ang = math.atan2(dy, dx) + spread * 0.24
+                        spd = 178.0 if enraged else 165.0
                         projectiles.append(
                             Projectile(
                                 cx + self.facing * 10,
                                 cy - 4,
-                                math.cos(ang) * 160.0,
-                                math.sin(ang) * 160.0,
+                                math.cos(ang) * spd,
+                                math.sin(ang) * spd,
                                 radius=3,
                                 gravity=0.0,
                                 life=2.6,
@@ -529,18 +532,18 @@ class MutatedRat:
                         )
                 if on_spit:
                     on_spit()
-                self.action_timer = 1.35 if is_overlord else 1.45
-            elif is_overlord and roll < 0.72:
-                self.vx = self.facing * 190.0
-                self.vy = -80.0 if self.on_ground else self.vy
-                self.action_timer = 0.95
+                self.action_timer = (1.00 if enraged else 1.25) if is_overlord else 1.45
+            elif is_overlord and roll < 0.75:
+                self.vx = self.facing * (215.0 if enraged else 190.0)
+                self.vy = -90.0 if self.on_ground else self.vy
+                self.action_timer = 0.80 if enraged else 0.95
             else:
                 if self.on_ground:
-                    self.vy = -210.0 if is_overlord else -195.0
-                    self.vx = self.facing * (142.0 if is_overlord else 128.0)
-                self.action_timer = 1.15 if is_overlord else 1.25
+                    self.vy = (-225.0 if enraged else -210.0) if is_overlord else -195.0
+                    self.vx = self.facing * ((162.0 if enraged else 142.0) if is_overlord else 128.0)
+                self.action_timer = (0.95 if enraged else 1.15) if is_overlord else 1.25
         elif self.on_ground:
-            self.vx = self.facing * self.speed
+            self.vx = self.facing * (self.speed * 1.22 if enraged else self.speed)
 
     def _update_ai(
         self,

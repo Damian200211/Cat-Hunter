@@ -7,13 +7,14 @@ import pygame
 
 from cathunter.constants import (
     COL_CAT_BLACK,
+    COL_CAT_COLLAR,
+    COL_CAT_COLLAR_EMPTY,
     COL_CAT_DARK_GRAY,
     COL_CAT_EYE,
     COL_CAT_EYE_SHADE,
     COL_CAT_PINK,
     COL_CAT_PINK_LIGHT,
     COL_CAT_WHITE,
-    COL_DASH_EMPTY,
     COL_DASH_READY,
     COL_GOLD,
     COL_RAT_DARK,
@@ -259,9 +260,9 @@ def draw_tuxedo_cat(
         return
 
     canvas = pygame.Surface((24, 24), pygame.SRCALPHA)
-    collar_col = COL_DASH_READY if has_dash else COL_DASH_EMPTY
+    collar_col = COL_CAT_COLLAR if has_dash else COL_CAT_COLLAR_EMPTY
     if stamina_low and int(anim_time * 16) % 2 == 0:
-        collar_col = (255, 75, 85)
+        collar_col = (255, 195, 110)
 
     if color_override:
         palette = {

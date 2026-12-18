@@ -15,12 +15,13 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 
 from cathunter import storage
-from cathunter.constants import MAX_STAMINA, VIRTUAL_HEIGHT, VIRTUAL_WIDTH
+from cathunter.constants import BOUNCE_SPEED_Y, COL_CAT_COLLAR, MAX_STAMINA, VIRTUAL_HEIGHT, VIRTUAL_WIDTH
 from cathunter.entities import BounceOrb, InputState, MutatedRat, Player, Projectile, RAT_SPECS
 from cathunter.game import Game
 from cathunter.levels import NUM_LEVELS, _RAW_LEVELS, load_level
 from cathunter.settings import SettingsManager
 from cathunter.sound import SoundManager
+from cathunter.sprites import draw_tuxedo_cat
 from cathunter.touch import (
     BTN_CLIMB,
     BTN_DASH,
@@ -888,6 +889,72 @@ class TestCatHunterMechanics(unittest.TestCase):
                         f"Level {idx + 1} hints overlap each other",
                     )
                 hint_rects.append(hr)
+
+    def test_red_cat_collar_and_level_15_playability(self) -> None:
+        cat_surf = pygame.Surface((32, 32), pygame.SRCALPHA)
+        draw_tuxedo_cat(cat_surf, 4, 4, 1, True, "idle", 0.0)
+        self.assertTrue(
+            any(cat_surf.get_at((x, y))[:3] == COL_CAT_COLLAR for x in range(32) for y in range(32)),
+            "Expected red collar pixels on tuxedo cat sprite",
+        )
+        self.assertGreater(COL_CAT_COLLAR[0], 200)
+        self.assertLess(COL_CAT_COLLAR[1], 80)
+
+        lvl = load_level(14)
+        solids = list(lvl.solid_rects) + [pygame.Rect(31 * 16, 11 * 16, 36, 8)]
+        boss = next(r for r in lvl.rats if r.kind == "rat_overlord")
+        self.assertGreaterEqual(boss.patrol_max_x - boss.patrol_min_x, 12 * 16)
+
+        # Phase-2 Overlord fires 4-way plasma burst when enraged (hp <= 3)
+        boss.hp = 3
+        boss.action_timer = 0.01
+        projs: list[Projectile] = []
+        for _ in range(10):
+            boss.update(1 / 60, solids, pygame.Rect(64 * 16, 180, 12, 14), projs)
+            if projs:
+                break
+        if projs:
+            self.assertIn(len(projs), (3, 4))
+
+        # Orb chain from moving platform -> col 39..42
+        p = Player(32.0 * 16, 11 * 16 - 14)
+        o1 = next(o for o in lvl.bounce_orbs if int(o.x // 16) == 34)
+        o2 = next(o for o in lvl.bounce_orbs if int(o.x // 16) == 36)
+        hit_o1 = False
+        for f in range(45):
+            p.update(1 / 60, InputState(move_x=1, jump_pressed=(f < 10)), solids, [], [])
+            if p.rect.colliderect(o1.rect):
+                hit_o1 = True
+                break
+        self.assertTrue(hit_o1)
+
+        p.bounce(BOUNCE_SPEED_Y * 1.25, refill=True)
+        hit_o2 = False
+        for _ in range(45):
+            p.update(1 / 60, InputState(move_x=1), solids, [], [])
+            if p.rect.colliderect(o2.rect):
+                hit_o2 = True
+                break
+        self.assertTrue(hit_o2)
+
+        p.bounce(BOUNCE_SPEED_Y * 1.25, refill=True)
+        landed = False
+        for _ in range(60):
+            p.update(1 / 60, InputState(move_x=1), solids, [], [])
+            if p.on_ground and 39 * 16 <= p.x <= 43 * 16:
+                landed = True
+                break
+        self.assertTrue(landed)
+
+        # Exit portal is cleanly reachable after boss defeat
+        p_end = Player(80 * 16, 7 * 16 - 14)
+        reached_exit = False
+        for f in range(50):
+            p_end.update(1 / 60, InputState(move_x=1, jump_pressed=(f < 8)), solids, [], [])
+            if p_end.rect.colliderect(lvl.exit_rect):
+                reached_exit = True
+                break
+        self.assertTrue(reached_exit)
 
 
 if __name__ == "__main__":

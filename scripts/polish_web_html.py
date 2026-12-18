@@ -209,7 +209,8 @@ LOADER_MARKUP = r"""
                 <rect x="6" y="6" width="1" height="1" fill="#0d0e14"/>
                 <rect x="9" y="6" width="1" height="1" fill="#0d0e14"/>
                 <rect x="5" y="9" width="6" height="5" fill="#0d0e14"/>
-                <rect x="7" y="9" width="2" height="4" fill="#f5f7ff"/>
+                <rect x="6" y="9" width="4" height="1" fill="#e82a36"/>
+                <rect x="7" y="10" width="2" height="3" fill="#f5f7ff"/>
                 <rect x="2" y="11" width="3" height="2" fill="#0d0e14"/>
                 <rect x="5" y="14" width="2" height="1" fill="#f5f7ff"/>
                 <rect x="9" y="14" width="2" height="1" fill="#f5f7ff"/>
