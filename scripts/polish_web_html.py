@@ -1,0 +1,240 @@
+"""Post-process Pygbag's generated index.html with a themed CatHunter loading screen."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+
+LOADER_STYLE = """
+        html, body {
+            background-color: #0b0e18 !important;
+            overflow: hidden;
+            height: 100%;
+        }
+
+        canvas.emscripten {
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+            background-color: #0b0e18;
+        }
+
+        #infobox, #transfer {
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+
+        #cathunter-loader {
+            position: fixed;
+            inset: 0;
+            z-index: 99990;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: radial-gradient(circle at 50% 35%, #1c2440 0%, #0b0e18 75%);
+            color: #eef2ff;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            text-align: center;
+            transition: opacity 0.35s ease;
+        }
+
+        #cathunter-loader.fade-out {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .ch-card {
+            width: min(440px, 92vw);
+            background: rgba(15, 20, 34, 0.9);
+            border: 2px solid #48d2ff;
+            border-radius: 12px;
+            padding: 24px 22px 20px;
+            box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65), 0 0 24px rgba(72, 210, 255, 0.16);
+        }
+
+        .ch-mascot {
+            width: 72px;
+            height: 72px;
+            margin: 0 auto 10px;
+            animation: ch-bob 1.4s ease-in-out infinite;
+            image-rendering: pixelated;
+        }
+
+        @keyframes ch-bob {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+
+        .ch-title {
+            margin: 0;
+            font-size: clamp(24px, 5vw, 32px);
+            font-weight: 800;
+            letter-spacing: 3px;
+            color: #ffdc4e;
+            text-shadow: 0 3px 0 #1f142b;
+        }
+
+        .ch-subtitle {
+            margin: 4px 0 18px;
+            font-size: 12px;
+            letter-spacing: 1.5px;
+            color: #9bb4e8;
+            text-transform: uppercase;
+        }
+
+        .ch-bar-wrap {
+            width: 100%;
+            height: 12px;
+            background: #080b14;
+            border: 1px solid #354770;
+            border-radius: 999px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+
+        .ch-bar-fill {
+            height: 100%;
+            width: 14%;
+            background: linear-gradient(90deg, #48d2ff 0%, #ffdc4e 100%);
+            border-radius: 999px;
+            transition: width 0.25s ease;
+            animation: ch-pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes ch-pulse {
+            0%, 100% { filter: brightness(1); }
+            50% { filter: brightness(1.2); }
+        }
+
+        .ch-status {
+            font-size: 12px;
+            color: #d8e4ff;
+            min-height: 18px;
+            margin-bottom: 14px;
+            word-break: break-word;
+        }
+
+        .ch-tips {
+            border-top: 1px solid rgba(110, 140, 210, 0.25);
+            padding-top: 12px;
+            font-size: 11px;
+            line-height: 1.55;
+            color: #8ea2cc;
+        }
+
+        .ch-tips strong {
+            color: #48d2ff;
+        }
+"""
+
+LOADER_MARKUP = """
+    <div id="cathunter-loader" aria-live="polite">
+        <div class="ch-card">
+            <svg class="ch-mascot" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
+                <rect x="4" y="1" width="2" height="3" fill="#0d0e14"/>
+                <rect x="10" y="1" width="2" height="3" fill="#0d0e14"/>
+                <rect x="5" y="2" width="1" height="2" fill="#f78da7"/>
+                <rect x="10" y="2" width="1" height="2" fill="#f78da7"/>
+                <rect x="4" y="4" width="8" height="5" fill="#0d0e14"/>
+                <rect x="5" y="5" width="2" height="2" fill="#ffd93b"/>
+                <rect x="9" y="5" width="2" height="2" fill="#ffd93b"/>
+                <rect x="6" y="6" width="1" height="1" fill="#0d0e14"/>
+                <rect x="9" y="6" width="1" height="1" fill="#0d0e14"/>
+                <rect x="5" y="9" width="6" height="5" fill="#0d0e14"/>
+                <rect x="7" y="9" width="2" height="4" fill="#f5f7ff"/>
+                <rect x="2" y="11" width="3" height="2" fill="#0d0e14"/>
+                <rect x="5" y="14" width="2" height="1" fill="#f5f7ff"/>
+                <rect x="9" y="14" width="2" height="1" fill="#f5f7ff"/>
+            </svg>
+            <h1 class="ch-title">CAT HUNTER</h1>
+            <p class="ch-subtitle">The Journey to the Top</p>
+            <div class="ch-bar-wrap">
+                <div class="ch-bar-fill" id="ch-bar-fill"></div>
+            </div>
+            <div class="ch-status" id="ch-status">Initializing WebAssembly runtime...</div>
+            <div class="ch-tips">
+                <div><strong>Desktop:</strong> Arrows / WASD &bull; Space Jump &bull; X Dash &bull; Shift Climb</div>
+                <div><strong>Mobile:</strong> Tap anywhere to activate virtual D-pad &amp; buttons</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (() => {
+        const loader = document.getElementById("cathunter-loader");
+        const statusEl = document.getElementById("ch-status");
+        const barEl = document.getElementById("ch-bar-fill");
+        const infobox = document.getElementById("infobox");
+        const pgStatus = document.getElementById("status");
+        const pgProgress = document.getElementById("progress");
+        const canvas = document.getElementById("canvas");
+
+        if (!loader) return;
+        const params = window.location.search + window.location.hash;
+        if (params.includes("-i") || params.includes("debug")) {
+            loader.style.display = "none";
+            return;
+        }
+
+        let syntheticPct = 14;
+        const tickTimer = setInterval(() => {
+            if (pgProgress && Number(pgProgress.max) > 0 && Number(pgProgress.value) > 0) {
+                const realPct = Math.round((Number(pgProgress.value) / Number(pgProgress.max)) * 100);
+                syntheticPct = Math.max(syntheticPct, Math.min(96, realPct));
+            } else if (syntheticPct < 88) {
+                syntheticPct += 2;
+            }
+            if (barEl) barEl.style.width = syntheticPct + "%";
+
+            const boxHidden = infobox && infobox.style.display === "none";
+            const canvasReady = canvas && canvas.width > 1 && canvas.height > 1;
+            const text = (infobox && infobox.innerText && infobox.innerText.trim())
+                || (pgStatus && pgStatus.innerText && pgStatus.innerText.trim())
+                || "";
+
+            if (text && statusEl && !boxHidden) {
+                statusEl.textContent = text;
+            }
+
+            if (boxHidden && canvasReady) {
+                clearInterval(tickTimer);
+                if (barEl) barEl.style.width = "100%";
+                if (statusEl) statusEl.textContent = "Ready!";
+                requestAnimationFrame(() => {
+                    loader.classList.add("fade-out");
+                    setTimeout(() => { loader.style.display = "none"; }, 380);
+                });
+            }
+        }, 120);
+    })();
+    </script>
+"""
+
+
+def polish_html(html: str) -> str:
+    """Inject the CatHunter loading screen and mobile touch styles into Pygbag HTML."""
+    out = html
+    if "</style>" in out and "#cathunter-loader" not in out:
+        out = out.replace("</style>", f"{LOADER_STYLE}\n    </style>", 1)
+
+    if "<body>" in out and 'id="cathunter-loader"' not in out:
+        out = out.replace("<body>", f"<body>\n{LOADER_MARKUP}", 1)
+
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = argv if argv is not None else sys.argv[1:]
+    if len(args) != 1:
+        print("Usage: python scripts/polish_web_html.py <path/to/index.html>", file=sys.stderr)
+        return 2
+    target = Path(args[0])
+    target.write_text(polish_html(target.read_text(encoding="utf-8")), encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

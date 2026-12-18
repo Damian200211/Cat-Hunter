@@ -683,6 +683,27 @@ class TestCatHunterMechanics(unittest.TestCase):
             web_font = Game._make_font(13)
             self.assertIsInstance(web_font, pygame.font.Font)
 
+    def test_polish_web_html_injects_loading_screen(self) -> None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "polish_web_html",
+            Path(__file__).resolve().parent.parent / "scripts" / "polish_web_html.py",
+        )
+        mod = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader
+        spec.loader.exec_module(mod)
+
+        sample = "<html><head><style>body { color: red; }</style></head><body><div id=\"infobox\">Loading</div><canvas id=\"canvas\"></canvas></body></html>"
+        result = mod.polish_html(sample)
+        self.assertIn('id="cathunter-loader"', result)
+        self.assertIn("CAT HUNTER", result)
+        self.assertIn("touch-action: none;", result)
+        self.assertIn('id="infobox"', result)
+        # Idempotent if invoked twice
+        self.assertEqual(result.count('id="cathunter-loader"'), 1)
+        self.assertEqual(mod.polish_html(result).count('id="cathunter-loader"'), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
