@@ -419,7 +419,7 @@ class Game:
             orb.update(dt)
             if orb.active and pr.colliderect(orb.rect):
                 orb.trigger()
-                launch_vy = -295.0 if orb.kind == "balloon" else -305.0
+                launch_vy = -335.0 if orb.kind == "balloon" else -268.0
                 self.player.bounce(launch_vy, refill=True)
                 self.hitstop_timer = 0.025
                 self.shake_mag = max(self.shake_mag, 2.4)

@@ -15,7 +15,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 
 from cathunter import storage
-from cathunter.constants import BOUNCE_SPEED_Y, COL_CAT_COLLAR, MAX_STAMINA, VIRTUAL_HEIGHT, VIRTUAL_WIDTH
+from cathunter.constants import COL_CAT_COLLAR, MAX_STAMINA, VIRTUAL_HEIGHT, VIRTUAL_WIDTH
 from cathunter.entities import BounceOrb, InputState, MutatedRat, Player, Projectile, RAT_SPECS
 from cathunter.game import Game
 from cathunter.levels import NUM_LEVELS, _RAW_LEVELS, load_level
@@ -371,16 +371,17 @@ class TestCatHunterMechanics(unittest.TestCase):
             orb = BounceOrb(180.0, 180.0, kind="orb")
             game.level.bounce_orbs = [balloon, orb]
 
-            # Touch balloon with spent dash -> launches skyward & refills dash
+            # Touch balloon with spent dash -> launches high skyward & refills dash
             game.player.has_dash = False
             game.player.x = 94.0
             game.player.y = 174.0
             game.step(1 / 60, InputState())
             self.assertFalse(balloon.active)
             self.assertTrue(game.player.has_dash)
-            self.assertLess(game.player.vy, -250.0)
+            balloon_vy = game.player.vy
+            self.assertLess(balloon_vy, -320.0)
 
-            # Touch Celeste bounce orb -> launches skyward & refills dash (and sustains full bounce arc without holding Jump)
+            # Touch Celeste bounce orb -> refills dash and launches, though less than a balloon
             game.hitstop_timer = 0.0
             game.player.has_dash = False
             game.player.x = 174.0
@@ -388,7 +389,9 @@ class TestCatHunterMechanics(unittest.TestCase):
             game.step(1 / 60, InputState())
             self.assertFalse(orb.active)
             self.assertTrue(game.player.has_dash)
-            self.assertLess(game.player.vy, -260.0)
+            orb_vy = game.player.vy
+            self.assertLess(orb_vy, -255.0)
+            self.assertLess(balloon_vy, orb_vy)  # More negative vy = higher bounce from balloons
             peak_y = game.player.y
             for _ in range(25):
                 game.step(1 / 60, InputState())
@@ -413,7 +416,7 @@ class TestCatHunterMechanics(unittest.TestCase):
                 break
         self.assertTrue(hit_balloon)
 
-        p.bounce(-215.0 * 1.25, refill=True)
+        p.bounce(-335.0, refill=True)
         hit_orb = False
         for _ in range(60):
             p.update(1 / 60, InputState(move_x=1), solids, [], [])
@@ -422,7 +425,7 @@ class TestCatHunterMechanics(unittest.TestCase):
                 break
         self.assertTrue(hit_orb)
 
-        p.bounce(-215.0 * 1.25, refill=True)
+        p.bounce(-268.0, refill=True)
         landed_right = False
         for f in range(70):
             p.update(1 / 60, InputState(move_x=1, dash_pressed=(f == 18)), solids, [], [])
@@ -928,7 +931,7 @@ class TestCatHunterMechanics(unittest.TestCase):
                 break
         self.assertTrue(hit_o1)
 
-        p.bounce(BOUNCE_SPEED_Y * 1.25, refill=True)
+        p.bounce(-268.0, refill=True)
         hit_o2 = False
         for _ in range(45):
             p.update(1 / 60, InputState(move_x=1), solids, [], [])
@@ -937,7 +940,7 @@ class TestCatHunterMechanics(unittest.TestCase):
                 break
         self.assertTrue(hit_o2)
 
-        p.bounce(BOUNCE_SPEED_Y * 1.25, refill=True)
+        p.bounce(-268.0, refill=True)
         landed = False
         for _ in range(60):
             p.update(1 / 60, InputState(move_x=1), solids, [], [])
@@ -955,6 +958,45 @@ class TestCatHunterMechanics(unittest.TestCase):
                 reached_exit = True
                 break
         self.assertTrue(reached_exit)
+
+    def test_wall_jump_shafts_require_left_right_kicks(self) -> None:
+        cases = [(2, 21, 17, 20, 5, 9), (8, 28, 24, 27, 5, 9), (12, 33, 29, 32, 5, 9)]
+        for idx, rw_col, lw_col, exit_col, exit_row, rw_top in cases:
+            lvl = load_level(idx)
+            solids = list(lvl.solid_rects)
+
+            # Climbing only the right wall cannot reach the upper exit ledge
+            cheesed = False
+            p_right = Player((rw_col - 1) * 16 + 4, rw_top * 16 + 16)
+            for f in range(120):
+                inp = InputState(move_x=1, move_y=-1, grab_held=(f < 25), jump_pressed=(f == 28), jump_held=(28 <= f <= 44))
+                p_right.update(1 / 60, inp, solids, [], [])
+                if p_right.on_ground and p_right.x >= exit_col * 16 and p_right.y <= exit_row * 16:
+                    cheesed = True
+            self.assertFalse(cheesed, f"Level {idx + 1} shaft was climbable on right wall alone")
+
+            # Alternating right <-> left wall kicks clears the shaft cleanly
+            p2 = Player((rw_col - 1) * 16 + 4, (rw_top + 1) * 16)
+            phase = "kick_left"
+            hit_left = False
+            reached_exit = False
+            t = 0
+            for _ in range(240):
+                t += 1
+                if phase == "kick_left":
+                    p2.update(1 / 60, InputState(move_x=-1, jump_pressed=(t <= 2), jump_held=(t <= 16)), solids, [], [])
+                    if p2.wall_dir == -1 and p2.x <= (lw_col + 1) * 16 + 2:
+                        hit_left = True
+                        phase, t = "kick_right", 0
+                else:
+                    mx = 1 if p2.x < (exit_col + 1.5) * 16 else 0
+                    p2.update(1 / 60, InputState(move_x=mx, jump_pressed=(t <= 2), jump_held=(t <= 16)), solids, [], [])
+                    if p2.on_ground and exit_col * 16 - 4 <= p2.x <= (exit_col + 4) * 16 and p2.y <= exit_row * 16:
+                        reached_exit = True
+                        break
+                    if t > 18 and (p2.on_ground or (p2.wall_dir == 1 and p2.x >= (rw_col - 1) * 16 - 2)):
+                        phase, t = "kick_left", 0
+            self.assertTrue(hit_left and reached_exit, f"Level {idx + 1} alternating wall-jump failed")
 
 
 if __name__ == "__main__":
