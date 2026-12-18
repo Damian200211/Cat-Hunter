@@ -630,6 +630,19 @@ class TestCatHunterMechanics(unittest.TestCase):
             tc.update(1 / 60)
         self.assertEqual(tc.dpad_visibility, 1.0)
 
+        # Left-half corners (e.g. far bottom-left) also activate the movement pad
+        tc.handle_event(
+            pygame.event.Event(
+                pygame.FINGERDOWN,
+                finger_id=5,
+                x=10.0 / VIRTUAL_WIDTH,
+                y=262.0 / VIRTUAL_HEIGHT,
+            ),
+            screen,
+        )
+        self.assertEqual((tc.move_x, tc.move_y), (-1, 1))
+        tc.handle_event(pygame.event.Event(pygame.FINGERUP, finger_id=5), screen)
+
         # Verify in-game HUD touch buttons (Restart & Pause) and touch overlay render
         with tempfile.TemporaryDirectory() as tmp:
             game = Game(

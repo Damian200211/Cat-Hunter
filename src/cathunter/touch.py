@@ -14,9 +14,11 @@ from cathunter.constants import (
 )
 
 
-DPAD_CENTER = (118, 154)
-DPAD_RADIUS = 112
-DPAD_HIT_RADIUS = 132
+DPAD_CENTER = (118, 148)
+DPAD_RADIUS = 114
+DPAD_HIT_RADIUS = 136
+DPAD_ZONE_MAX_X = 236.0
+DPAD_ZONE_MIN_Y = 24.0
 DPAD_HOLD_HIDE_DELAY = 1.2
 DPAD_FADE_OUT_SPEED = 2.8
 DPAD_FADE_IN_SPEED = 5.0
@@ -34,6 +36,7 @@ class TouchController:
 
     def __init__(self) -> None:
         self.active_fingers: dict[int, tuple[float, float]] = {}
+        self.dpad_finger_id: int | None = None
         self.touch_seen: bool = False
         self.dpad_knob: tuple[float, float] | None = None
         self.move_x: int = 0
@@ -63,19 +66,26 @@ class TouchController:
         if event.type == pygame.FINGERDOWN:
             self.touch_seen = True
             pos = (float(event.x) * VIRTUAL_WIDTH, float(event.y) * VIRTUAL_HEIGHT)
-            self.active_fingers[int(event.finger_id)] = pos
+            fid = int(event.finger_id)
+            self.active_fingers[fid] = pos
+            if self.dpad_finger_id is None and self._in_dpad_zone(pos):
+                self.dpad_finger_id = fid
             self._recompute_controls()
             return True, pos
 
         if event.type == pygame.FINGERMOTION:
             self.touch_seen = True
             pos = (float(event.x) * VIRTUAL_WIDTH, float(event.y) * VIRTUAL_HEIGHT)
-            self.active_fingers[int(event.finger_id)] = pos
+            fid = int(event.finger_id)
+            self.active_fingers[fid] = pos
             self._recompute_controls()
             return False, None
 
         if event.type == pygame.FINGERUP:
-            self.active_fingers.pop(int(event.finger_id), None)
+            fid = int(event.finger_id)
+            self.active_fingers.pop(fid, None)
+            if self.dpad_finger_id == fid:
+                self.dpad_finger_id = None
             self._recompute_controls()
             return False, None
 
@@ -86,19 +96,29 @@ class TouchController:
                     (float(event.pos[1]) / win_h) * VIRTUAL_HEIGHT,
                 )
                 self.active_fingers[-1] = pos
+                if self.dpad_finger_id is None and self._in_dpad_zone(pos):
+                    self.dpad_finger_id = -1
                 self._recompute_controls()
                 return True, pos
 
         if event.type == pygame.MOUSEBUTTONUP and getattr(event, "button", 1) == 1:
             if not getattr(event, "touch", False):
                 self.active_fingers.pop(-1, None)
+                if self.dpad_finger_id == -1:
+                    self.dpad_finger_id = None
                 self._recompute_controls()
                 return False, None
 
         return False, None
 
+    @staticmethod
+    def _in_dpad_zone(pos: tuple[float, float]) -> bool:
+        px, py = pos
+        return px <= DPAD_ZONE_MAX_X and py >= DPAD_ZONE_MIN_Y
+
     def clear(self) -> None:
         self.active_fingers.clear()
+        self.dpad_finger_id = None
         self.dpad_hold_time = 0.0
         self.dpad_visibility = 1.0
         self._recompute_controls()
@@ -122,10 +142,13 @@ class TouchController:
         self.dpad_knob = None
 
         cx, cy = DPAD_CENTER
-        for px, py in self.active_fingers.values():
-            dx, dy = px - cx, py - cy
-            dist = math.hypot(dx, dy)
-            if dist <= DPAD_HIT_RADIUS:
+        if self.dpad_finger_id is not None and self.dpad_finger_id not in self.active_fingers:
+            self.dpad_finger_id = None
+
+        for fid, (px, py) in self.active_fingers.items():
+            if fid == self.dpad_finger_id or (self.dpad_finger_id is None and self._in_dpad_zone((px, py))):
+                dx, dy = px - cx, py - cy
+                dist = math.hypot(dx, dy)
                 if dx < -16.0:
                     self.move_x = -1
                 elif dx > 16.0:
@@ -134,8 +157,9 @@ class TouchController:
                     self.move_y = -1
                 elif dy > 18.0:
                     self.move_y = 1
-                scale = min(1.0, 62.0 / dist) if dist > 1e-3 else 0.0
+                scale = min(1.0, 64.0 / dist) if dist > 1e-3 else 0.0
                 self.dpad_knob = (cx + dx * scale, cy + dy * scale)
+                continue
 
             if math.hypot(px - BTN_JUMP[0], py - BTN_JUMP[1]) <= BTN_JUMP[2] + 6:
                 self.jump_held = True
