@@ -329,6 +329,35 @@ LOADER_MARKUP = r"""
                 return false;
             }
         };
+        let actMusicTimer = null;
+        let actMusicIdx = 0;
+        let actStep = 0;
+        const actPatterns = {
+            1: [[110, 130.8, 146.8, 130.8, 98, 110, 130.8, 110], "triangle", 360, 0.045],
+            2: [[130.8, 155.6, 174.6, 196, 155.6, 130.8, 146.8, 196], "square", 260, 0.032],
+            3: [[220, 261.6, 329.6, 293.7, 261.6, 293.7, 392, 329.6], "triangle", 240, 0.042],
+            4: [[196, 246.9, 293.7, 392, 293.7, 329.6, 392, 493.9], "square", 210, 0.032],
+            5: [[146.8, 220, 261.6, 329.6, 349.2, 329.6, 261.6, 220], "triangle", 280, 0.048],
+        };
+        window.chSetActMusic = (act, muted) => {
+            if (muted || !act) {
+                if (actMusicTimer) { clearInterval(actMusicTimer); actMusicTimer = null; }
+                actMusicIdx = 0;
+                return;
+            }
+            if (actMusicIdx === Number(act) && actMusicTimer) return;
+            if (actMusicTimer) clearInterval(actMusicTimer);
+            actMusicIdx = Number(act);
+            const pat = actPatterns[actMusicIdx] || actPatterns[1];
+            actStep = 0;
+            actMusicTimer = setInterval(() => {
+                if (!audioCtx || audioCtx.state !== "running") return;
+                const notes = pat[0];
+                const f = notes[actStep % notes.length];
+                actStep++;
+                window.chPlaySfx(pat[2] / 1250, f, f, pat[1], pat[3]);
+            }, pat[2]);
+        };
         const unlockAudio = () => { window.chUnlockAudio(); };
         ["touchend", "pointerup", "mouseup", "click", "keydown"].forEach((ev) => {
             window.addEventListener(ev, unlockAudio, { capture: true, passive: true });

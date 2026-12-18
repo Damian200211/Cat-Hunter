@@ -98,7 +98,8 @@ class Game:
         self.save_manager = SaveManager(path=save_path)
         self.saved_run: SaveData | None = self.save_manager.load()
         self.sound = SoundManager(enabled=not headless)
-        self.sound.muted = self.settings.muted
+        self.sound.sync_muted(self.settings.muted)
+        self._in_gravity_field = False
         self.touch = TouchController()
 
         self.font_sm = self._make_font(10)
@@ -308,7 +309,9 @@ class Game:
         self.floating_texts.clear()
         self.respawn_timer = 0.0
         self.hitstop_timer = 0.0
+        self._in_gravity_field = False
         self.banner_timer = 2.4
+        self.sound.set_act(index // 3 + 1)
         self._snap_camera()
         if index > 0:
             self.cam_y = max(0.0, self.cam_y - 18.0)
@@ -355,6 +358,9 @@ class Game:
 
     def _active_solids(self) -> list[pygame.Rect]:
         solids = list(self.level.solid_rects)
+        solids.extend(bw.rect for bw in self.level.breakables if not bw.broken)
+        for sw in self.level.switches:
+            solids.extend(sw.active_gate_solids())
         solids.extend(cb.rect for cb in self.level.crumble_blocks if cb.solid)
         solids.extend(mp.rect for mp in self.level.moving_platforms)
         return solids
@@ -397,6 +403,8 @@ class Game:
                     col.reset_to_home()
         elif hazard_reset:
             self.player.reset_at_spawn(full_heal=False)
+            for td in self.level.tides:
+                td.reset_escape()
             self._snap_camera()
 
     def _handle_rat_defeat(self, rat) -> None:
@@ -497,6 +505,30 @@ class Game:
                 self._spawn_burst(cp.centerx, cp.y + 4, COL_GOLD, 8)
                 self.floating_texts.append(FloatingText(cp.x - 18, cp.y - 10, "SNACK SAVED!", COL_GOLD))
 
+        for sw in self.level.switches:
+            if not sw.activated and (pr.colliderect(sw.rect) or (self.player.is_biting and self.player.bite_rect.colliderect(sw.rect))):
+                sw.activated = True
+                self.sound.play("switch")
+                self.shake_mag = max(self.shake_mag, 2.5)
+                self._spawn_burst(sw.x + 7, sw.y + 7, (110, 245, 160), 12)
+                self.floating_texts.append(FloatingText(sw.x - 16, sw.y - 12, sw.label, (130, 255, 175)))
+
+        for kp in self.level.knock_props:
+            if pr.colliderect(kp.rect) or (self.player.is_biting and self.player.bite_rect.colliderect(kp.rect)):
+                push_dir = self.player.facing if abs(self.player.vx) < 10 else (1 if self.player.vx >= 0 else -1)
+                kp.bump(push_dir, 1.15 if self.player.is_biting else 0.9)
+                self.sound.play("step")
+
+        for bw in self.level.breakables:
+            if not bw.broken and (
+                (self.player.is_biting and self.player.bite_rect.colliderect(bw.rect))
+                or ((self.player.is_dashing or self.player.is_slamming) and pr.inflate(6, 4).colliderect(bw.rect))
+            ):
+                bw.broken = True
+                self.sound.play("break")
+                self.shake_mag = max(self.shake_mag, 3.0)
+                self._spawn_burst(bw.x + 8, bw.y + 8, (186, 170, 152), 12)
+
         on_crumble = any(foot_probe.colliderect(cb.rect) for cb in self.level.crumble_blocks)
         for idx, col in enumerate(self.level.collectibles):
             target_x = self.player.x + self.player.w / 2 - self.player.facing * (14 + idx * 10)
@@ -538,10 +570,25 @@ class Game:
         bite_box = self.player.bite_rect
         bite_rebounded = False
         for rat in self.level.rats:
+            was_tele = rat.telegraph_timer > 0.0
             rat.update(dt, solids, pr, self.projectiles, on_spit=lambda: self.sound.play("spit"))
+            if not was_tele and rat.telegraph_timer > 0.0 and rat.kind in ("rat_king", "rat_overlord"):
+                self.sound.play("boss_warn")
             if not rat.alive:
                 continue
             rr = rat.rect
+            for kp in self.level.knock_props:
+                if kp.can_damage_rat and kp.rect.colliderect(rr):
+                    kp.vx *= -0.35
+                    kp.vy = -80.0
+                    if rat.take_damage(1):
+                        self._handle_rat_defeat(rat)
+                    else:
+                        self.sound.play("rat_hit")
+                        self._spawn_burst(rr.centerx, rr.centery, COL_RAT_SPINE, 8)
+                    break
+            if not rat.alive:
+                continue
             if (bite_active and bite_box.colliderect(rr)) or (slam_active and pr.colliderect(rr)):
                 self.player.grant_combat_invuln(0.45)
                 if rat.invuln_timer > 0.0:
@@ -604,6 +651,10 @@ class Game:
 
         for hazard in (*self.level.spikes, *self.level.acid_rects):
             if pr.colliderect(hazard):
+                self._damage_player(hazard_reset=True)
+                break
+        for td in self.level.tides:
+            if pr.colliderect(td.hazard_rect):
                 self._damage_player(hazard_reset=True)
                 break
 
@@ -685,8 +736,20 @@ class Game:
         side_probe = pygame.Rect(pr.left - 2, pr.top + 2, pr.width + 4, pr.height - 4)
         for cb in self.level.crumble_blocks:
             if cb.solid and (foot_probe.colliderect(cb.rect) or (self.player.climbing and side_probe.colliderect(cb.rect))):
+                was_solid = cb.state == "solid"
                 cb.trigger()
+                if was_solid:
+                    self.sound.play("crumble")
             cb.update(dt)
+
+        for ap in self.level.ambient_props:
+            ap.update(dt, self.player.x)
+        for kp in self.level.knock_props:
+            kp.update(dt, self._active_solids())
+        for td in self.level.tides:
+            td.update(dt, self.global_time, self.player.x)
+        for gf in self.level.gravity_fields:
+            gf.update(dt)
 
         wx, wy = 0.0, 0.0
         for wz in self.level.winds:
@@ -699,7 +762,16 @@ class Game:
                 conv_vx += cv.speed_x
 
         boss = self._emperor_boss()
-        grav_scale = min(self.level.gravity_scale, 0.65) if (boss is not None and boss.boss_phase == 2) else self.level.gravity_scale
+        grav_scale = min(self.level.gravity_scale, 0.65) if (boss is not None and boss.boss_phase >= 2) else self.level.gravity_scale
+        in_gf = False
+        for gf in self.level.gravity_fields:
+            if pr.colliderect(gf.rect):
+                grav_scale = gf.gravity_scale
+                in_gf = True
+                break
+        if in_gf and not self._in_gravity_field:
+            self.sound.play("gravity")
+        self._in_gravity_field = in_gf
         solids = self._active_solids()
         solids.extend(cv.rect for cv in self.level.conveyors)
         one_ways = self._active_one_ways()
@@ -1005,15 +1077,23 @@ class Game:
                         pygame.draw.rect(self.canvas, COL_RAT_PLASMA, (rx, ry, ow.w, ow.h))
                         pygame.draw.line(self.canvas, (235, 250, 255), (rx, ry), (rx + ow.w - 1, ry), 1)
 
+            for ap in self.level.ambient_props:
+                ap.draw(self.canvas, cx, cy)
+            for gf in self.level.gravity_fields:
+                gf.draw(self.canvas, cx, cy)
             for cb in self.level.crumble_blocks:
                 cb.draw(self.canvas, cx, cy, biome=self.level.biome)
+            for bw in self.level.breakables:
+                bw.draw(self.canvas, cx, cy, biome=self.level.biome)
             for entity_list in (
                 self.level.winds,
                 self.level.conveyors,
+                self.level.switches,
                 self.level.lasers,
                 self.level.moving_platforms,
                 self.level.crystals,
                 self.level.bounce_orbs,
+                self.level.knock_props,
                 self.level.collectibles,
                 self.level.rats,
                 self.projectiles,
@@ -1022,6 +1102,8 @@ class Game:
                 for ent in entity_list:
                     ent.draw(self.canvas, cx, cy)
             self.player.draw(self.canvas, cx, cy)
+            for td in self.level.tides:
+                td.draw(self.canvas, cx, cy, self.global_time)
             for part in self.particles:
                 part.draw(self.canvas, cx, cy)
             for ft in self.floating_texts:
@@ -1069,15 +1151,20 @@ class Game:
                     self.canvas,
                     self.font_lg,
                     self.font_md,
-                    "SPACE OVERLORD DEFEATED!",
+                    "EARTH SAVED! SPACE OVERLORD DEFEATED!",
                     [
-                        (f"Clear Time : {mins:02d}:{secs:04.1f}", COL_UI_TEXT),
-                        (f"Rats Hunted: {self.rats_hunted}", COL_RAT_MUTANT),
-                        (f"Fish Treats: {fish_n} / {NUM_LEVELS}", COL_GOLD),
-                        (f"Deaths     : {self.deaths}   |   Hunter Rank: {rank}", COL_DASH_READY),
+                        ("Sewers -> Subway -> City -> Launch -> Space", COL_DASH_READY),
+                        (f"Clear Time : {mins:02d}:{secs:04.1f}   |   Hunter Rank: {rank}", COL_UI_TEXT),
+                        (f"Rats Hunted: {self.rats_hunted}   |   Fish Treats: {fish_n} / {NUM_LEVELS}", COL_GOLD),
+                        (f"Deaths     : {self.deaths}   |   Journey Complete!", COL_RAT_MUTANT),
                         ("Press SPACE or ENTER to Play Again", COL_UI_TEXT),
                     ],
                 )
+                # Panoramic Earth view badge below the victory title
+                pygame.draw.circle(self.canvas, (52, 132, 232), (38, 42), 18)
+                pygame.draw.circle(self.canvas, (76, 188, 112), (34, 38), 7)
+                pygame.draw.circle(self.canvas, (235, 245, 255), (44, 36), 4)
+                pygame.draw.circle(self.canvas, (145, 210, 255), (38, 42), 18, 1)
 
         if not self.headless:
             scaled = pygame.transform.scale(self.canvas, self.screen.get_size())
@@ -1092,7 +1179,7 @@ class Game:
 
     def _toggle_mute(self) -> None:
         self.settings.muted = not self.settings.muted
-        self.sound.muted = self.settings.muted
+        self.sound.sync_muted(self.settings.muted)
         self.settings.save()
 
     def _activate_title_option(self, opt_id: str) -> None:

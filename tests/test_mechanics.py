@@ -478,10 +478,10 @@ class TestCatHunterMechanics(unittest.TestCase):
                     ch = g[y][x]
                     if ch == "#":
                         walls.add((x, y))
-                    if ch in "#C" and g[y - 1][x] != "#":
+                    if ch in "#C-" and g[y - 1][x] != "#":
                         walkable.add((x, y - 1))
                         nodes.add((x, y - 1))
-                    if ch in "DJQ":
+                    if ch in "DJQX":
                         boosters.add((x, y))
                         nodes.add((x, y))
                     if ch == "P":
@@ -489,7 +489,22 @@ class TestCatHunterMechanics(unittest.TestCase):
                     if ch in "KFE":
                         targets.append((ch, x, y))
 
-            for mx0, my0, mw, _, mx1, my1, _ in spec["moving"]:
+            for sw in spec.get("switches", ()):
+                for bx, by, bw, _bh in sw[4]:
+                    for gx in range(int(bx // 16), int((bx + bw - 1) // 16) + 1):
+                        gy = int(by // 16) - 1
+                        walkable.add((gx, gy))
+                        nodes.add((gx, gy))
+
+            for wx, wy, ww, wh, _fx, fy in spec.get("winds", ()):
+                if fy < -500:
+                    for gx in range(int(wx // 16), int((wx + ww - 1) // 16) + 1):
+                        for gy in range(max(1, int(wy // 16)), min(h - 1, int((wy + wh) // 16) + 1), 2):
+                            boosters.add((gx, gy))
+                            nodes.add((gx, gy))
+
+            for mp in spec["moving"]:
+                mx0, my0, mw, _, mx1, my1 = mp[:6]
                 for mx, my in ((mx0, my0), (mx1, my1)):
                     gx0 = int(mx // 16)
                     gx1 = int((mx + mw - 1) // 16)
@@ -1516,6 +1531,77 @@ class TestCatHunterMechanics(unittest.TestCase):
         for _ in range(30):
             hulk.update(1 / 60, solids, pygame.Rect(40, 146, 12, 14), [])
         self.assertEqual(hulk.death_anim_timer, 0.0)
+
+    def test_interactive_world_mechanics_props_switches_tides_and_gravity(self) -> None:
+        from cathunter.entities import BreakableWall, GravityField, KnockProp, SwitchGate, TideWater
+
+        with tempfile.TemporaryDirectory() as tmp:
+            game = self._make_game(tmp)
+            game.start_new_game()
+            game.banner_timer = 0.0
+
+            # 1. Act-evolving audio state tracks current Act 1..5 cleanly
+            self.assertEqual(game.sound.current_act, 1)
+            game.load_stage(13)  # Stage 14 (Act 5)
+            self.assertEqual(game.sound.current_act, 5)
+
+            # 2. BreakableWall shatters on Bite & leaves active_solids
+            game.load_stage(0)
+            bw = BreakableWall(120, 224)
+            game.level.breakables = [bw]
+            self.assertIn(bw.rect, game._active_solids())
+            game.player.x = 104.0
+            game.player.y = 224.0
+            game.player.facing = 1
+            game.player.bite_cooldown_timer = 0.0
+            game.step(1 / 60, InputState(move_x=1, attack_pressed=True))
+            self.assertTrue(bw.broken)
+            self.assertNotIn(bw.rect, game._active_solids())
+
+            # 3. KnockProp launches on touch/bite and bonks rats
+            kp = KnockProp(140, 240, kind="barrel")
+            rat = MutatedRat(176, 240, kind="stalker")
+            game.level.knock_props = [kp]
+            game.level.rats = [rat]
+            game.player.x = 136.0
+            game.player.y = 226.0
+            game.player.vx = 110.0
+            for _ in range(35):
+                game.step(1 / 60, InputState())
+                if not rat.alive:
+                    break
+            self.assertFalse(rat.alive)
+
+            # 4. SwitchGate unlocks blocking barrier & deploys bridge solid
+            gate = pygame.Rect(300, 180, 16, 48)
+            bridge = pygame.Rect(260, 224, 48, 8)
+            sw = SwitchGate(220, 226, "valve", (gate,), (bridge,), "FLOODGATE OPEN!")
+            game.level.switches = [sw]
+            self.assertIn(gate, game._active_solids())
+            self.assertNotIn(bridge, game._active_solids())
+            game.hitstop_timer = 0.0
+            game.player.x = 220.0
+            game.player.y = 226.0
+            game.step(1 / 60, InputState())
+            self.assertTrue(sw.activated)
+            self.assertNotIn(gate, game._active_solids())
+            self.assertIn(bridge, game._active_solids())
+
+            # 5. TideWater rises & resets on flood escape, GravityField shifts gravity
+            lvl2 = load_level(1)
+            self.assertGreaterEqual(len(lvl2.tides), 2)
+            escape_tide = next(t for t in lvl2.tides if t.is_escape)
+            escape_tide.update(0.5, 1.0, escape_tide.trigger_x + 10.0)
+            self.assertTrue(escape_tide.triggered)
+            self.assertLess(escape_tide.current_y, escape_tide.y_low)
+            escape_tide.reset_escape()
+            self.assertFalse(escape_tide.triggered)
+            self.assertEqual(escape_tide.current_y, escape_tide.y_low)
+
+            lvl14 = load_level(13)
+            self.assertGreaterEqual(len(lvl14.gravity_fields), 1)
+            gf = lvl14.gravity_fields[0]
+            self.assertLess(gf.gravity_scale, lvl14.gravity_scale)
 
 
 if __name__ == "__main__":

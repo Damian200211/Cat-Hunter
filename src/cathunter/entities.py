@@ -23,6 +23,7 @@ from cathunter.constants import (
     COL_CAT_WHITE,
     COL_DASH_READY,
     COL_GOLD,
+    COL_RAT_EYE,
     COL_RAT_MUTANT,
     COL_RAT_PLASMA,
     COL_RAT_SPINE,
@@ -474,6 +475,8 @@ class MovingPlatform:
     direction: int = 1
     dx: float = 0.0
     dy: float = 0.0
+    style: str = "default"  # default | crate | train | robot | debris | hive
+    anim_time: float = 0.0
 
     def __post_init__(self) -> None:
         self.start_x = self.x
@@ -490,6 +493,7 @@ class MovingPlatform:
         return r.inflate(-2 if r.width > 6 else 0, -2 if r.height > 6 else 0)
 
     def update(self, dt: float) -> None:
+        self.anim_time += dt
         dist = math.hypot(self.end_x - self.start_x, self.end_y - self.start_y)
         if dist < 1e-3:
             self.dx = 0.0
@@ -514,13 +518,368 @@ class MovingPlatform:
     def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
         sx = int(round(self.x - cam_x))
         sy = int(round(self.y - cam_y))
-        pygame.draw.rect(surface, (68, 92, 124), (sx, sy, self.w, self.h))
-        pygame.draw.rect(surface, (150, 206, 240), (sx + 1, sy + 1, self.w - 2, 2))
-        pygame.draw.rect(surface, (28, 36, 52), (sx, sy, self.w, self.h), 1)
-        # Rivet studs & center indicator light
-        for rx in range(sx + 3, sx + self.w - 3, 8):
-            surface.set_at((rx, sy + self.h - 3), (170, 215, 245))
-        pygame.draw.rect(surface, COL_DASH_READY, (sx + self.w // 2 - 2, sy + 4, 4, 2))
+        if self.style == "crate":
+            pygame.draw.rect(surface, (112, 74, 42), (sx, sy, self.w, self.h))
+            pygame.draw.rect(surface, (158, 108, 62), (sx + 1, sy + 1, self.w - 2, self.h - 2))
+            pygame.draw.rect(surface, (46, 28, 16), (sx, sy, self.w, self.h), 1)
+            pygame.draw.line(surface, (192, 138, 86), (sx + 2, sy + 1), (sx + self.w - 3, sy + 1), 1)
+            for bx in range(sx + 6, sx + self.w - 3, 10):
+                pygame.draw.line(surface, (92, 58, 30), (bx, sy + 1), (bx, sy + self.h - 2), 1)
+        elif self.style == "train":
+            pygame.draw.rect(surface, (46, 56, 76), (sx, sy, self.w, self.h))
+            pygame.draw.rect(surface, (214, 152, 48), (sx + 1, sy + 2, self.w - 2, 3))
+            pygame.draw.rect(surface, (22, 26, 38), (sx, sy, self.w, self.h), 1)
+            for wx in range(sx + 4, sx + self.w - 6, 9):
+                pygame.draw.rect(surface, (175, 228, 255), (wx, sy + 5, 5, max(2, self.h - 6)))
+            hl_x = (sx + self.w - 2) if self.direction >= 0 else sx
+            pygame.draw.rect(surface, (255, 244, 145), (hl_x, sy + 3, 2, 3))
+        elif self.style == "hive":
+            pulse = int(round(math.sin(self.anim_time * 4.5) * 1.0))
+            pygame.draw.ellipse(surface, (68, 32, 92), (sx, sy - pulse, self.w, self.h + pulse))
+            pygame.draw.ellipse(surface, (132, 62, 168), (sx + 2, sy + 1, self.w - 4, max(4, self.h - 2)))
+            pygame.draw.line(surface, (232, 138, 255), (sx + 4, sy + 1), (sx + self.w - 5, sy + 1), 1)
+        elif self.style == "debris":
+            pygame.draw.rect(surface, (74, 82, 112), (sx, sy, self.w, self.h))
+            pygame.draw.line(surface, (148, 224, 255), (sx + 1, sy + 1), (sx + self.w - 2, sy + 1), 1)
+            pygame.draw.rect(surface, (26, 30, 48), (sx, sy, self.w, self.h), 1)
+        else:
+            pygame.draw.rect(surface, (68, 92, 124), (sx, sy, self.w, self.h))
+            pygame.draw.rect(surface, (150, 206, 240), (sx + 1, sy + 1, self.w - 2, 2))
+            pygame.draw.rect(surface, (28, 36, 52), (sx, sy, self.w, self.h), 1)
+            for rx in range(sx + 3, sx + self.w - 3, 8):
+                surface.set_at((rx, sy + self.h - 3), (170, 215, 245))
+            pygame.draw.rect(surface, COL_DASH_READY, (sx + self.w // 2 - 2, sy + 4, 4, 2))
+
+
+@dataclass
+class BreakableWall:
+    """Cracked barrier shattered by Bite, Dash, Slam, or flying KnockProp."""
+
+    x: float
+    y: float
+    w: int = TILE_SIZE
+    h: int = TILE_SIZE
+    broken: bool = False
+
+    @property
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(int(self.x), int(self.y), self.w, self.h)
+
+    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float, biome: str = "sewer") -> None:
+        if self.broken:
+            return
+        sx = int(round(self.x - cam_x))
+        sy = int(round(self.y - cam_y))
+        base = (82, 74, 92) if biome == "sewer" else ((94, 88, 114) if biome != "space" else (86, 68, 124))
+        seam = (138, 255, 160) if biome == "sewer" else (255, 198, 110)
+        pygame.draw.rect(surface, base, (sx, sy, self.w, self.h))
+        pygame.draw.rect(surface, (28, 26, 38), (sx, sy, self.w, self.h), 1)
+        pygame.draw.line(surface, seam, (sx + 3, sy + 2), (sx + 8, sy + 8), 1)
+        pygame.draw.line(surface, seam, (sx + 8, sy + 8), (sx + 12, sy + 13), 1)
+        pygame.draw.line(surface, seam, (sx + 11, sy + 3), (sx + 7, sy + 9), 1)
+
+
+@dataclass
+class KnockProp:
+    """Playful knockable prop (cans, crates, mutagen barrels, rooftop pots) that can bonk rats."""
+
+    x: float
+    y: float
+    kind: str = "can"  # can | barrel | pot | crate
+    vx: float = 0.0
+    vy: float = 0.0
+    hit_cooldown: float = 0.0
+    rot: float = 0.0
+
+    def __post_init__(self) -> None:
+        self.w = 7 if self.kind in ("can", "pot") else 11
+        self.h = 7 if self.kind in ("can", "pot") else 10
+        self.y = float(self.y - self.h)
+
+    @property
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(int(round(self.x)), int(round(self.y)), self.w, self.h)
+
+    @property
+    def can_damage_rat(self) -> bool:
+        return math.hypot(self.vx, self.vy) > 55.0
+
+    def bump(self, push_dir: int, strength: float = 1.0) -> None:
+        if self.hit_cooldown > 0.0:
+            return
+        self.vx = (1 if push_dir >= 0 else -1) * 145.0 * strength
+        self.vy = -105.0 * strength
+        self.hit_cooldown = 0.22
+
+    def update(self, dt: float, solids: list[pygame.Rect]) -> None:
+        if self.hit_cooldown > 0.0:
+            self.hit_cooldown = max(0.0, self.hit_cooldown - dt)
+        self.vy = min(220.0, self.vy + 540.0 * dt)
+        self.vx *= max(0.0, 1.0 - 2.4 * dt)
+        if abs(self.vx) < 4.0:
+            self.vx = 0.0
+
+        self.x += self.vx * dt
+        r = self.rect
+        for s in solids:
+            if r.colliderect(s):
+                if self.vx > 0:
+                    self.x = s.left - self.w
+                elif self.vx < 0:
+                    self.x = s.right
+                self.vx = -self.vx * 0.45
+                r = self.rect
+
+        self.y += self.vy * dt
+        r = self.rect
+        for s in solids:
+            if r.colliderect(s):
+                if self.vy > 0:
+                    self.y = s.top - self.h
+                    self.vy = -self.vy * 0.3 if abs(self.vy) > 50 else 0.0
+                elif self.vy < 0:
+                    self.y = s.bottom
+                    self.vy = 0.0
+                r = self.rect
+
+    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
+        sx = int(round(self.x - cam_x))
+        sy = int(round(self.y - cam_y))
+        if self.kind == "can":
+            pygame.draw.rect(surface, (165, 178, 198), (sx, sy, self.w, self.h))
+            pygame.draw.rect(surface, (215, 76, 86), (sx, sy + 2, self.w, 3))
+            pygame.draw.rect(surface, (28, 32, 46), (sx, sy, self.w, self.h), 1)
+        elif self.kind == "pot":
+            pygame.draw.rect(surface, (194, 102, 58), (sx + 1, sy + 2, self.w - 2, self.h - 2))
+            pygame.draw.rect(surface, (76, 192, 96), (sx + 2, sy, self.w - 4, 3))
+            pygame.draw.rect(surface, (42, 24, 16), (sx + 1, sy + 2, self.w - 2, self.h - 2), 1)
+        elif self.kind == "barrel":
+            pygame.draw.rect(surface, (52, 86, 62), (sx, sy, self.w, self.h))
+            pygame.draw.rect(surface, COL_RAT_MUTANT, (sx + 1, sy + 3, self.w - 2, 3))
+            pygame.draw.rect(surface, (22, 34, 24), (sx, sy, self.w, self.h), 1)
+        else:
+            pygame.draw.rect(surface, (152, 104, 60), (sx, sy, self.w, self.h))
+            pygame.draw.line(surface, (96, 62, 34), (sx + 1, sy + 1), (sx + self.w - 2, sy + self.h - 2), 1)
+            pygame.draw.rect(surface, (42, 26, 14), (sx, sy, self.w, self.h), 1)
+
+
+@dataclass
+class SwitchGate:
+    """Interactive valve, factory lever, or lab terminal that opens gates or deploys bridges."""
+
+    x: float
+    y: float
+    kind: str = "valve"  # valve | lever | console
+    gate_rects: tuple[pygame.Rect, ...] = ()
+    bridge_rects: tuple[pygame.Rect, ...] = ()
+    label: str = "GATE OPEN!"
+    activated: bool = False
+
+    @property
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(int(self.x), int(self.y), 14, 14)
+
+    def active_gate_solids(self) -> list[pygame.Rect]:
+        if self.activated:
+            return list(self.bridge_rects)
+        return list(self.gate_rects)
+
+    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
+        sx = int(round(self.x - cam_x))
+        sy = int(round(self.y - cam_y))
+        col = (95, 245, 145) if self.activated else (255, 142, 68)
+        if self.kind == "valve":
+            pygame.draw.circle(surface, (30, 34, 48), (sx + 7, sy + 7), 6)
+            pygame.draw.circle(surface, col, (sx + 7, sy + 7), 5, 2)
+            pygame.draw.line(surface, col, (sx + 2, sy + 7), (sx + 12, sy + 7), 1)
+            pygame.draw.line(surface, col, (sx + 7, sy + 2), (sx + 7, sy + 12), 1)
+        else:
+            pygame.draw.rect(surface, (42, 48, 66), (sx + 2, sy + 9, 10, 5))
+            tip_x = sx + (11 if self.activated else 3)
+            pygame.draw.line(surface, col, (sx + 7, sy + 10), (tip_x, sy + 2), 2)
+            pygame.draw.circle(surface, (245, 250, 255), (tip_x, sy + 2), 2)
+
+        # Render retracting gates (before activation) or deployed bridges (after activation)
+        if not self.activated:
+            for g in self.gate_rects:
+                gx, gy = int(round(g.x - cam_x)), int(round(g.y - cam_y))
+                pygame.draw.rect(surface, (142, 56, 76), (gx, gy, g.w, g.h))
+                pygame.draw.rect(surface, (245, 108, 128), (gx + 2, gy + 2, max(2, g.w - 4), max(2, g.h - 4)), 1)
+        else:
+            for b in self.bridge_rects:
+                bx, by = int(round(b.x - cam_x)), int(round(b.y - cam_y))
+                pygame.draw.rect(surface, (66, 178, 152), (bx, by, b.w, b.h))
+                pygame.draw.line(surface, (185, 255, 232), (bx + 1, by + 1), (bx + b.w - 2, by + 1), 1)
+                pygame.draw.rect(surface, (26, 56, 52), (bx, by, b.w, b.h), 1)
+
+
+@dataclass
+class TideWater:
+    """Cyclic rising/falling water or triggered flood-escape surge."""
+
+    x: float
+    w: int
+    y_low: float
+    y_high: float
+    bottom_y: float
+    period: float = 4.6
+    phase: float = 0.0
+    is_escape: bool = False
+    trigger_x: float = 0.0
+    rise_speed: float = 22.0
+    current_y: float = 0.0
+    triggered: bool = False
+
+    def __post_init__(self) -> None:
+        self.current_y = self.y_low
+
+    def reset_escape(self) -> None:
+        if self.is_escape:
+            self.current_y = self.y_low
+            self.triggered = False
+
+    def update(self, dt: float, global_time: float, player_x: float) -> None:
+        if self.is_escape:
+            if not self.triggered and player_x >= self.trigger_x:
+                self.triggered = True
+            if self.triggered:
+                self.current_y = max(self.y_high, self.current_y - self.rise_speed * dt)
+        else:
+            t = (global_time + self.phase) / max(1.0, self.period)
+            frac = 0.5 - 0.5 * math.cos(2.0 * math.pi * t)
+            self.current_y = self.y_low - (self.y_low - self.y_high) * frac
+
+    @property
+    def hazard_rect(self) -> pygame.Rect:
+        h = max(0, int(round(self.bottom_y - (self.current_y + 4))))
+        return pygame.Rect(int(self.x + 2), int(round(self.current_y + 4)), max(0, self.w - 4), h)
+
+    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float, global_time: float) -> None:
+        sx = int(round(self.x - cam_x))
+        sy_top = int(round(self.current_y - cam_y))
+        sy_bot = int(round(self.bottom_y - cam_y))
+        water_h = max(0, sy_bot - sy_top)
+        # Depth gauge markers along left wall so player reads high/low water limits clearly
+        gy_hi = int(round(self.y_high - cam_y))
+        gy_lo = int(round(self.y_low - cam_y))
+        pygame.draw.line(surface, (145, 225, 240), (sx, gy_hi), (sx, gy_lo), 1)
+        for tick_y in (gy_hi, (gy_hi + gy_lo) // 2, gy_lo):
+            pygame.draw.line(surface, (215, 250, 255), (sx, tick_y), (sx + 5, tick_y), 1)
+        if water_h <= 0:
+            return
+        body = pygame.Surface((self.w, water_h), pygame.SRCALPHA)
+        body.fill((34, 152, 134, 165))
+        surface.blit(body, (sx, sy_top))
+        wave = int(round(math.sin(global_time * 5.0) * 1.5))
+        pygame.draw.rect(surface, (132, 248, 212), (sx, sy_top + wave, self.w, 2))
+
+
+@dataclass
+class GravityField:
+    """Marked zero-g / low-gravity energy zone modifying aerial physics smoothly."""
+
+    x: float
+    y: float
+    w: int
+    h: int
+    gravity_scale: float = 0.52
+    anim_time: float = 0.0
+
+    @property
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(int(self.x), int(self.y), self.w, self.h)
+
+    def update(self, dt: float) -> None:
+        self.anim_time += dt
+
+    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
+        sx = int(round(self.x - cam_x))
+        sy = int(round(self.y - cam_y))
+        tint = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
+        tint.fill((142, 84, 245, 36))
+        surface.blit(tint, (sx, sy))
+        pygame.draw.rect(surface, (186, 130, 255), (sx, sy, self.w, self.h), 1)
+        for lane in range(8, self.w - 6, 18):
+            oy = int((self.anim_time * 28.0 + lane) % max(14, self.h - 6))
+            cy = sy + self.h - 4 - oy
+            pygame.draw.line(surface, (215, 195, 255), (sx + lane - 2, cy + 2), (sx + lane, cy), 1)
+            pygame.draw.line(surface, (215, 195, 255), (sx + lane, cy), (sx + lane + 2, cy + 2), 1)
+
+
+@dataclass
+class AmbientProp:
+    """Environmental storytelling prop (boxes, fleeing rats, train signals, containment pods, Earth windows)."""
+
+    x: float
+    y: float
+    kind: str
+    trigger_x: float = 0.0
+    triggered: bool = False
+    offset_x: float = 0.0
+    anim_time: float = 0.0
+
+    def update(self, dt: float, player_x: float) -> None:
+        self.anim_time += dt
+        if self.kind == "fleeing_rat":
+            if not self.triggered and player_x >= self.trigger_x:
+                self.triggered = True
+            if self.triggered and self.offset_x < 120.0:
+                self.offset_x += 92.0 * dt
+
+    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
+        sx = int(round(self.x + self.offset_x - cam_x))
+        sy = int(round(self.y - cam_y))
+        if self.kind == "cardboard_box":
+            pygame.draw.rect(surface, (148, 102, 58), (sx, sy - 11, 18, 11))
+            pygame.draw.polygon(surface, (186, 134, 80), [(sx, sy - 11), (sx - 4, sy - 14), (sx + 6, sy - 14), (sx + 8, sy - 11)])
+            pygame.draw.rect(surface, (52, 32, 18), (sx, sy - 11, 18, 11), 1)
+        elif self.kind == "fleeing_rat":
+            if self.offset_x >= 115.0:
+                return
+            bob = int(abs(math.sin(self.anim_time * 16.0)) * 2) if self.triggered else 0
+            pygame.draw.ellipse(surface, (82, 80, 98), (sx, sy - 7 - bob, 11, 6))
+            pygame.draw.rect(surface, COL_RAT_MUTANT, (sx + 3, sy - 10 - bob, 4, 4))
+            pygame.draw.circle(surface, COL_RAT_EYE, (sx + 9, sy - 5 - bob), 1)
+        elif self.kind == "sewer_grate_boss":
+            pygame.draw.rect(surface, (18, 22, 26), (sx, sy - 26, 28, 26))
+            pygame.draw.circle(surface, (42, 32, 46), (sx + 14, sy - 13), 9)
+            pulse = 1 if int(self.anim_time * 3.0) % 2 == 0 else 0
+            pygame.draw.rect(surface, (255, 65, 85), (sx + 10, sy - 16 + pulse, 3, 2))
+            pygame.draw.rect(surface, (255, 65, 85), (sx + 16, sy - 16 + pulse, 3, 2))
+            for bx in range(sx + 3, sx + 26, 5):
+                pygame.draw.line(surface, (74, 86, 98), (bx, sy - 26), (bx, sy - 1), 1)
+            pygame.draw.rect(surface, (44, 52, 62), (sx, sy - 26, 28, 26), 1)
+        elif self.kind == "train_signal":
+            pygame.draw.rect(surface, (36, 40, 52), (sx + 3, sy - 22, 3, 22))
+            pygame.draw.rect(surface, (28, 32, 44), (sx, sy - 26, 9, 8))
+            blink = int(self.anim_time * 5.0) % 2 == 0
+            pygame.draw.circle(surface, (255, 76, 76) if blink else (96, 36, 42), (sx + 4, sy - 22), 2)
+        elif self.kind == "containment_pod":
+            pygame.draw.rect(surface, (44, 54, 74), (sx, sy - 26, 14, 26))
+            pygame.draw.rect(surface, (42, 165, 132), (sx + 2, sy - 23, 10, 20))
+            pygame.draw.ellipse(surface, (95, 225, 155), (sx + 4, sy - 16 + int(math.sin(self.anim_time * 3.0)), 6, 8))
+            pygame.draw.rect(surface, (150, 225, 255), (sx + 2, sy - 23, 2, 18))
+            pygame.draw.rect(surface, (24, 28, 40), (sx, sy - 26, 14, 26), 1)
+        elif self.kind == "earth_window":
+            pygame.draw.rect(surface, (52, 62, 86), (sx - 2, sy - 26, 36, 26))
+            pygame.draw.rect(surface, (8, 12, 28), (sx, sy - 24, 32, 22))
+            pygame.draw.circle(surface, (52, 132, 232), (sx + 16, sy - 11), 9)
+            pygame.draw.circle(surface, (76, 188, 112), (sx + 14, sy - 13), 4)
+            pygame.draw.circle(surface, (235, 245, 255), (sx + 19, sy - 14), 2)
+            pygame.draw.rect(surface, (120, 140, 178), (sx - 2, sy - 26, 36, 26), 1)
+        elif self.kind == "subway_bench":
+            pygame.draw.rect(surface, (92, 68, 52), (sx, sy - 7, 22, 3))
+            pygame.draw.rect(surface, (62, 70, 88), (sx + 2, sy - 4, 2, 4))
+            pygame.draw.rect(surface, (62, 70, 88), (sx + 18, sy - 4, 2, 4))
+        elif self.kind == "ticket_kiosk":
+            pygame.draw.rect(surface, (64, 88, 122), (sx, sy - 20, 14, 20))
+            pygame.draw.rect(surface, (130, 225, 245), (sx + 3, sy - 17, 8, 6))
+            pygame.draw.rect(surface, (28, 34, 48), (sx, sy - 20, 14, 20), 1)
+        elif self.kind == "neon_sign":
+            col = (255, 86, 196) if int(self.anim_time * 3.5) % 4 != 0 else (112, 245, 255)
+            pygame.draw.rect(surface, (22, 16, 38), (sx, sy - 14, 26, 12))
+            pygame.draw.rect(surface, col, (sx, sy - 14, 26, 12), 1)
+            pygame.draw.line(surface, col, (sx + 4, sy - 8), (sx + 21, sy - 8), 2)
 
 
 @dataclass
@@ -681,9 +1040,10 @@ class MutatedRat:
         phase = self.boss_phase
         enraged = is_overlord and phase >= 2
         self.action_timer -= dt
-        if is_overlord and phase == 2:
-            # Phase 2: Low-gravity hovering & aerial cosmic spreads
-            target_y = self.home_y - 36.0 + math.sin(self.anim_time * 3.0) * 16.0
+        if is_overlord and phase >= 2:
+            # Phase 2: Gravity Collapse hover; Phase 3: Final Vertical Pursuit ascent
+            rise = -68.0 if phase == 3 else -36.0
+            target_y = self.home_y + rise + math.sin(self.anim_time * (3.5 if phase == 3 else 3.0)) * 14.0
             self.vy = (target_y - self.y) * 3.4
         if self.action_timer <= 0.0:
             self.facing = 1 if dx >= 0 else -1
@@ -721,14 +1081,31 @@ class MutatedRat:
             elif is_overlord and roll < 0.75:
                 self.telegraph_timer = 0.22
                 self.vx = self.facing * (225.0 if phase == 3 else (195.0 if phase == 2 else 175.0))
-                self.vy = -85.0 if (self.on_ground and phase != 2) else self.vy
+                self.vy = -85.0 if (self.on_ground and phase == 1) else self.vy
                 self.action_timer = 0.80 if phase == 3 else 0.95
             else:
-                if self.on_ground or (is_overlord and phase == 2):
-                    self.vy = (-230.0 if phase == 3 else -205.0) if (is_overlord and phase != 2) else (-195.0 if not is_overlord else self.vy)
-                    self.vx = self.facing * ((172.0 if phase == 3 else 142.0) if is_overlord else 128.0)
-                self.action_timer = 0.95 if phase == 3 else (1.15 if is_overlord else 1.25)
-        elif self.on_ground or (is_overlord and phase == 2):
+                if self.on_ground or (is_overlord and phase >= 2):
+                    if not is_overlord:
+                        self.telegraph_timer = 0.24
+                    self.vy = (-230.0 if phase == 3 else -205.0) if (is_overlord and phase == 1) else (-195.0 if not is_overlord else self.vy)
+                    self.vx = self.facing * ((172.0 if phase == 3 else 142.0) if is_overlord else 132.0)
+                    if not is_overlord and phase >= 2:
+                        # Phase 2 Sewer Brute slam loosens falling ceiling debris
+                        for d_off in (-36, 0, 36):
+                            projectiles.append(
+                                Projectile(
+                                    cx + d_off,
+                                    max(18.0, cy - 88.0),
+                                    0.0,
+                                    28.0,
+                                    radius=3,
+                                    gravity=240.0,
+                                    life=1.8,
+                                    color=(162, 146, 128),
+                                )
+                            )
+                self.action_timer = 0.95 if phase == 3 else (1.15 if is_overlord else 1.30)
+        elif self.on_ground or (is_overlord and phase >= 2):
             self.vx = self.facing * (self.speed * 1.25 if phase == 3 else self.speed)
 
     def _update_ai(
@@ -891,7 +1268,7 @@ class MutatedRat:
 
     def _move_and_collide(self, dt: float, solids: list[pygame.Rect]) -> None:
         if self.kind not in ("winged", "wall_crawler", "zero_g") and not (
-            self.kind == "rat_overlord" and self.boss_phase == 2
+            self.kind == "rat_overlord" and self.boss_phase >= 2
         ):
             self.vy = min(MAX_FALL_SPEED, self.vy + GRAVITY * dt)
 
