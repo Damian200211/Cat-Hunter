@@ -14,9 +14,9 @@ from cathunter.constants import (
 )
 
 
-DPAD_CENTER = (76, 198)
-DPAD_RADIUS = 56
-DPAD_HIT_RADIUS = 76
+DPAD_CENTER = (118, 154)
+DPAD_RADIUS = 112
+DPAD_HIT_RADIUS = 132
 DPAD_HOLD_HIDE_DELAY = 1.2
 DPAD_FADE_OUT_SPEED = 2.8
 DPAD_FADE_IN_SPEED = 5.0
@@ -126,15 +126,15 @@ class TouchController:
             dx, dy = px - cx, py - cy
             dist = math.hypot(dx, dy)
             if dist <= DPAD_HIT_RADIUS:
-                if dx < -11.0:
+                if dx < -16.0:
                     self.move_x = -1
-                elif dx > 11.0:
+                elif dx > 16.0:
                     self.move_x = 1
-                if dy < -14.0:
+                if dy < -18.0:
                     self.move_y = -1
-                elif dy > 14.0:
+                elif dy > 18.0:
                     self.move_y = 1
-                scale = min(1.0, 30.0 / dist) if dist > 1e-3 else 0.0
+                scale = min(1.0, 62.0 / dist) if dist > 1e-3 else 0.0
                 self.dpad_knob = (cx + dx * scale, cy + dy * scale)
 
             if math.hypot(px - BTN_JUMP[0], py - BTN_JUMP[1]) <= BTN_JUMP[2] + 6:
@@ -154,15 +154,15 @@ class TouchController:
             cx, cy = DPAD_CENTER
             pygame.draw.circle(overlay, (14, 18, 34, int(round(115 * vis))), (cx, cy), DPAD_RADIUS)
             pygame.draw.circle(overlay, (150, 190, 235, int(round(165 * vis))), (cx, cy), DPAD_RADIUS, 2)
-            for ox, oy in ((-33, 0), (33, 0), (0, -33), (0, 33)):
-                pygame.draw.circle(overlay, (190, 215, 245, int(round(115 * vis))), (cx + ox, cy + oy), 6)
+            for ox, oy in ((-66, 0), (66, 0), (0, -66), (0, 66)):
+                pygame.draw.circle(overlay, (190, 215, 245, int(round(115 * vis))), (cx + ox, cy + oy), 10)
             knob_pos = (
                 (int(round(self.dpad_knob[0])), int(round(self.dpad_knob[1])))
                 if self.dpad_knob is not None
                 else (cx, cy)
             )
             knob_base = (*COL_DASH_READY, int(round(195 * vis))) if self.dpad_knob is not None else (210, 225, 245, int(round(135 * vis)))
-            pygame.draw.circle(overlay, knob_base, knob_pos, 18)
+            pygame.draw.circle(overlay, knob_base, knob_pos, 32)
 
         # Action Buttons: JUMP, DASH, CLIMB
         buttons = [
