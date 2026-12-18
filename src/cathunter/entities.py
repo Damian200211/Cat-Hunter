@@ -594,6 +594,8 @@ class MutatedRat:
         self.action_timer = random.uniform(0.8, 1.8)
         self.telegraph_timer = 0.0
         self.dash_burst_timer = 0.0
+        self.attack_anim_timer = 0.0
+        self.death_anim_timer = 0.0
         self.invuln_timer = 0.0
         self.patrol_min_x: float | None = None
         self.patrol_max_x: float | None = None
@@ -633,6 +635,7 @@ class MutatedRat:
         self.invuln_timer = 0.22
         if self.hp <= 0:
             self.alive = False
+            self.death_anim_timer = 0.42
             return True
         return False
 
@@ -647,6 +650,7 @@ class MutatedRat:
         if self.action_timer <= 0.0:
             self.action_timer = cooldown
             self.telegraph_timer = 0.0
+            self.attack_anim_timer = 0.22
             return True
         return False
 
@@ -965,19 +969,35 @@ class MutatedRat:
         on_spit: callable | None = None,
     ) -> None:
         if not self.alive:
+            if self.death_anim_timer > 0.0:
+                self.death_anim_timer = max(0.0, self.death_anim_timer - dt)
             return
         self.anim_time += dt
         if self.hurt_flash > 0.0:
             self.hurt_flash = max(0.0, self.hurt_flash - dt)
+        if self.attack_anim_timer > 0.0:
+            self.attack_anim_timer = max(0.0, self.attack_anim_timer - dt)
         if self.invuln_timer > 0.0:
             self.invuln_timer = max(0.0, self.invuln_timer - dt)
 
         self._update_ai(dt, player_rect, projectiles, on_spit)
         self._move_and_collide(dt, solids)
 
-    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
+    def _current_anim_state(self) -> tuple[str, float]:
         if not self.alive:
+            return "death", max(0.0, 0.42 - self.death_anim_timer)
+        if self.hurt_flash > 0.0:
+            return "hurt", self.hurt_flash
+        if self.telegraph_timer > 0.0 or self.dash_burst_timer > 0.0 or self.attack_anim_timer > 0.0:
+            return "attack", (self.telegraph_timer or self.dash_burst_timer or self.attack_anim_timer)
+        aerial = self.kind in ("winged", "wall_crawler", "zero_g")
+        moving = (abs(self.vx) >= 4.0 or abs(self.vy) >= 4.0) if aerial else (abs(self.vx) >= 4.0)
+        return ("walk", 0.0) if moving else ("idle", 0.0)
+
+    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
+        if not self.alive and self.death_anim_timer <= 0.0:
             return
+        state, state_time = self._current_anim_state()
         draw_mutated_rat(
             surface,
             self.x - cam_x,
@@ -989,9 +1009,11 @@ class MutatedRat:
             self.anim_time,
             hurt_flash=self.hurt_flash > 0.0,
             telegraph=self.telegraph_timer > 0.0,
+            state=state,
+            state_time=state_time,
         )
         # Health pips for multi-HP rats (Hulk / Rat King)
-        if self.max_hp > 1:
+        if self.alive and self.max_hp > 1:
             bar_w = self.w
             sx = int(round(self.x - cam_x))
             sy = int(round(self.y - cam_y - 7))

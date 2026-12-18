@@ -1456,6 +1456,67 @@ class TestCatHunterMechanics(unittest.TestCase):
         pw.update(1 / 60, InputState(move_x=1), solids, particles, afterimages)
         self.assertEqual(pw._current_anim_state(), "wall_slide")
 
+    def test_carysaurus_rat_animations_and_death_collapse(self) -> None:
+        from cathunter.sprites import draw_mutated_rat
+
+        # Every rat variant renders across idle, walk, attack, hurt, and death collapse frames
+        for kind, (w, h, *_rest) in RAT_SPECS.items():
+            surf_a = pygame.Surface((64, 48), pygame.SRCALPHA)
+            surf_b = pygame.Surface((64, 48), pygame.SRCALPHA)
+            draw_mutated_rat(surf_a, 14, 14, w, h, kind, 1, 0.0, state="walk")
+            draw_mutated_rat(surf_b, 14, 14, w, h, kind, 1, 0.12, state="walk")
+            if kind != "wall_crawler":
+                self.assertNotEqual(
+                    pygame.image.tobytes(surf_a, "RGBA"),
+                    pygame.image.tobytes(surf_b, "RGBA"),
+                    f"Expected multi-frame walk animation for {kind}",
+                )
+            for st in ("idle", "attack", "hurt", "death"):
+                st_surf = pygame.Surface((64, 48), pygame.SRCALPHA)
+                draw_mutated_rat(
+                    st_surf,
+                    14,
+                    14,
+                    w,
+                    h,
+                    kind,
+                    -1,
+                    0.25,
+                    hurt_flash=(st == "hurt"),
+                    telegraph=(st == "attack"),
+                    state=st,
+                    state_time=0.35 if st == "death" else 0.1,
+                )
+                self.assertNotEqual(
+                    pygame.image.tobytes(st_surf, "RGBA"),
+                    b"\x00" * (64 * 48 * 4),
+                    f"Blank sprite rendered for {kind} state {st}",
+                )
+
+        # MutatedRat transitions: idle/walk -> attack -> hurt -> death collapse finishing cleanly
+        solids = [pygame.Rect(0, 160, 480, 32)]
+        rat = MutatedRat(120, 160, kind="spitter")
+        for _ in range(3):
+            rat.update(1 / 60, solids, pygame.Rect(40, 146, 12, 14), [])
+        self.assertEqual(rat._current_anim_state()[0], "idle")
+
+        walker = MutatedRat(120, 160, kind="stalker")
+        walker.update(1 / 60, solids, pygame.Rect(40, 146, 12, 14), [])
+        self.assertEqual(walker._current_anim_state()[0], "walk")
+
+        rat.telegraph_timer = 0.2
+        self.assertEqual(rat._current_anim_state()[0], "attack")
+        rat.telegraph_timer = 0.0
+
+        hulk = MutatedRat(200, 160, kind="hulk")
+        hulk.take_damage(1)
+        self.assertFalse(hulk.alive)
+        self.assertGreater(hulk.death_anim_timer, 0.0)
+        self.assertEqual(hulk._current_anim_state()[0], "death")
+        for _ in range(30):
+            hulk.update(1 / 60, solids, pygame.Rect(40, 146, 12, 14), [])
+        self.assertEqual(hulk.death_anim_timer, 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

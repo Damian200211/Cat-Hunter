@@ -1154,6 +1154,17 @@ def _draw_outlined_rect(
     pygame.draw.rect(surface, outline, rect, 1)
 
 
+def _draw_outlined_ellipse(
+    surface: pygame.Surface,
+    fill: tuple[int, int, int],
+    outline: tuple[int, int, int],
+    rect: tuple[int, int, int, int],
+) -> None:
+    """Draw a crisp 1px dark-outlined ellipse."""
+    pygame.draw.ellipse(surface, fill, rect)
+    pygame.draw.ellipse(surface, outline, rect, 1)
+
+
 def _draw_crown(
     surface: pygame.Surface,
     x: int,
@@ -1186,6 +1197,234 @@ def _draw_dorsal_spikes(
         surface.set_at((sx + 2, base_y - height + 1), tip_color)
 
 
+def _rat_motion_pose(
+    state: str,
+    anim_time: float,
+    state_time: float,
+    hurt_flash: bool,
+    telegraph: bool,
+) -> dict[str, int | None]:
+    """Compute carysaurus-inspired 4-frame/8-frame/6-frame rat animation offsets."""
+    if state == "death":
+        dframe = min(5, max(0, int((state_time / 0.42) * 6.0)))
+        return {
+            "bob": (0, 1, 2, 3, 4, 4)[dframe],
+            "snout_dx": (0, 0, 1, 1, 2, 2)[dframe],
+            "snout_dy": (0, 1, 2, 3, 4, 4)[dframe],
+            "stride_near": 0,
+            "stride_far": 0,
+            "front_lift": 0,
+            "tail_dy": (0, 1, 2, 3, 3, 3)[dframe],
+            "death_frame": dframe,
+        }
+    if hurt_flash or state == "hurt":
+        return {
+            "bob": -1,
+            "snout_dx": -1,
+            "snout_dy": -1,
+            "stride_near": -1,
+            "stride_far": 1,
+            "front_lift": -1,
+            "tail_dy": 1,
+            "death_frame": None,
+        }
+    if telegraph:
+        # Attack windup: rear up ~35-45 deg onto hind legs, front paws lifted, tail braced low
+        return {
+            "bob": -1,
+            "snout_dx": -1,
+            "snout_dy": -2,
+            "stride_near": -1,
+            "stride_far": 0,
+            "front_lift": -3,
+            "tail_dy": 2,
+            "death_frame": None,
+        }
+    if state == "attack":
+        # Attack lunge: stretched forward with front paws reaching out & tail flat behind
+        return {
+            "bob": 0,
+            "snout_dx": 2,
+            "snout_dy": 1,
+            "stride_near": 2,
+            "stride_far": -2,
+            "front_lift": -1,
+            "tail_dy": 0,
+            "death_frame": None,
+        }
+    if state == "idle":
+        # 4-frame idle: gentle breath + sniffing nose dip + subtle tail twitch
+        f = int(anim_time * 4.5) % 4
+        return {
+            "bob": (0, 0, 1, 0)[f],
+            "snout_dx": 0,
+            "snout_dy": (0, 1, 1, 0)[f],
+            "stride_near": 0,
+            "stride_far": 0,
+            "front_lift": 0,
+            "tail_dy": (0, 1, 1, 0)[f],
+            "death_frame": None,
+        }
+    # 4-frame Walk: contact -> scissoring dip -> crossing +1px lift -> opposing recovery
+    f = int(anim_time * 10.0) % 4
+    return {
+        "bob": (0, 1, -1, 0)[f],
+        "snout_dx": (0, 1, 0, 0)[f],
+        "snout_dy": 0,
+        "stride_near": (1, 2, 0, -1)[f],
+        "stride_far": (0, -1, 1, 2)[f],
+        "front_lift": (0, -1, 0, 0)[f],
+        "tail_dy": (0, -1, 0, 1)[f],
+        "death_frame": None,
+    }
+
+
+def _draw_rat_tail(
+    canvas: pygame.Surface,
+    start_x: int,
+    start_y: int,
+    tail_dy: int,
+    tail_col: tuple[int, int, int],
+    outline: tuple[int, int, int],
+    thick: int = 1,
+    flat: bool = False,
+) -> None:
+    """Draw a segmented curved rat tail with 1px dark border."""
+    mid_x = max(1, start_x - 3)
+    end_x = max(0, start_x - (6 if thick == 1 else 7))
+    if flat:
+        pts = [(start_x, start_y), (mid_x, start_y), (end_x, start_y)]
+    else:
+        pts = [
+            (start_x, start_y),
+            (mid_x, start_y + 1 + tail_dy // 2),
+            (end_x, start_y - 2 + tail_dy),
+        ]
+    pygame.draw.lines(canvas, outline, False, pts, thick + 2)
+    pygame.draw.lines(canvas, tail_col, False, pts, thick)
+
+
+def _draw_rat_quadruped_base(
+    canvas: pygame.Surface,
+    ox: int,
+    oy: int,
+    w: int,
+    h: int,
+    pose: dict[str, int | None],
+    pal: dict[str, tuple[int, int, int]],
+    ear_size: int = 4,
+    tail_thick: int = 1,
+    tusk: bool = False,
+    telegraph: bool = False,
+) -> tuple[int, int, int]:
+    """Draw a carysaurus-inspired arched quadruped rat, returning (body_top_y, snout_x, snout_y)."""
+    outline = pal["outline"]
+    fur = pal["fur"]
+    fur_hi = pal["fur_hi"]
+    dark = pal["dark"]
+    paw = pal["paw"]
+    tail_col = pal["tail"]
+    eye = pal["eye"]
+
+    death_frame = pose["death_frame"]
+    if death_frame is not None:
+        # 6-frame progressive collapse into flat prone silhouette flush against the floor
+        floor_y = oy + h
+        flat = death_frame >= 4
+        if flat:
+            body_h = 4
+            body_y = floor_y - body_h
+            _draw_rat_tail(canvas, ox + 2, floor_y - 2, 0, tail_col, outline, thick=tail_thick, flat=True)
+            _draw_outlined_ellipse(canvas, dark, outline, (ox + 1, body_y, w - 3, body_h))
+            pygame.draw.line(canvas, fur, (ox + 3, body_y + 1), (ox + w - 5, body_y + 1), 1)
+            snout_pts = [(ox + w - 5, body_y), (ox + w + 2, body_y + 2), (ox + w - 4, body_y + 3)]
+            pygame.draw.polygon(canvas, fur, snout_pts)
+            pygame.draw.polygon(canvas, outline, snout_pts, 1)
+            canvas.set_at((ox + w + 1, body_y + 2), paw)
+            canvas.set_at((ox + w - 2, body_y + 1), outline)  # closed eye
+            return body_y, ox + w - 5, body_y
+        collapse_h = max(5, int(round((h - 3) * (1.0 - 0.16 * death_frame))))
+        body_y = floor_y - collapse_h
+        _draw_rat_tail(canvas, ox + 2, floor_y - 3, int(pose["tail_dy"] or 0), tail_col, outline, thick=tail_thick)
+        _draw_outlined_ellipse(canvas, dark, outline, (ox + 1, body_y, w - 3, collapse_h))
+        pygame.draw.ellipse(canvas, fur, (ox + 2, body_y + 1, max(4, w - 6), max(3, collapse_h - 3)))
+        snout_y = body_y + max(1, collapse_h // 3)
+        snout_pts = [(ox + w - 6, snout_y), (ox + w + 1, snout_y + 2), (ox + w - 5, snout_y + 4)]
+        pygame.draw.polygon(canvas, fur, snout_pts)
+        pygame.draw.polygon(canvas, outline, snout_pts, 1)
+        canvas.set_at((ox + w, snout_y + 2), paw)
+        return body_y, ox + w - 6, snout_y
+
+    bob = int(pose["bob"] or 0)
+    snout_dx = int(pose["snout_dx"] or 0)
+    snout_dy = int(pose["snout_dy"] or 0)
+    s_near = int(pose["stride_near"] or 0)
+    s_far = int(pose["stride_far"] or 0)
+    f_lift = int(pose["front_lift"] or 0)
+    tail_dy = int(pose["tail_dy"] or 0)
+
+    floor_y = oy + h
+    body_top = oy + 2 + bob
+    body_h = max(6, h - 4)
+
+    # 1. Segmented tail curved behind rump
+    _draw_rat_tail(canvas, ox + 2, floor_y - 4 + bob, tail_dy, tail_col, outline, thick=tail_thick)
+
+    # 2. Far-side legs (darker shadow for scissoring depth)
+    _draw_outlined_rect(canvas, dark, outline, (ox + 3 + s_far, floor_y - 3, 3, 3))
+    _draw_outlined_rect(canvas, dark, outline, (ox + w - 7 - s_far, floor_y - 3 + min(0, f_lift // 2), 3, 3))
+
+    # 3. Arched back + tucked belly silhouette
+    _draw_outlined_ellipse(canvas, dark, outline, (ox + 1, body_top, w - 3, body_h))
+    pygame.draw.ellipse(canvas, fur, (ox + 2, body_top + 1, max(4, w - 5), max(3, body_h - 3)))
+    pygame.draw.line(canvas, fur_hi, (ox + 4, body_top + 1), (ox + w - 6, body_top + 1), 1)
+
+    # 4. Near-side legs with crisp pink paws
+    nh_x = ox + 4 + s_near
+    nf_x = ox + w - 6 - s_near + (1 if snout_dx > 0 else 0)
+    nf_y = floor_y - 3 + f_lift
+    _draw_outlined_rect(canvas, fur, outline, (nh_x, floor_y - 3, 3, 3))
+    canvas.set_at((nh_x + 1, floor_y - 2), paw)
+    _draw_outlined_rect(canvas, fur, outline, (nf_x, nf_y, 3, 3))
+    canvas.set_at((nf_x + 1, nf_y + 1), paw)
+
+    # 5. Pointed triangular snout, pink nose, rounded ear with pink inner pixel, & bright eye
+    snout_base_x = ox + w - 6 + snout_dx
+    snout_y = body_top + 1 + snout_dy
+    nose_x = ox + w + 1 + snout_dx
+    nose_y = snout_y + 2 + (1 if telegraph else 0)
+    snout_pts = [
+        (snout_base_x, snout_y),
+        (nose_x, nose_y),
+        (snout_base_x + 1, snout_y + max(4, body_h // 2 + 1)),
+    ]
+    pygame.draw.polygon(canvas, fur, snout_pts)
+    pygame.draw.polygon(canvas, outline, snout_pts, 1)
+    canvas.set_at((nose_x - 1, nose_y), paw)  # 1px pink nose tip
+
+    # Rounded ear near back of head with pink inner-ear pixel
+    ear_x = snout_base_x - 1
+    ear_y = snout_y - ear_size + 2
+    _draw_outlined_ellipse(canvas, dark, outline, (ear_x, ear_y, ear_size, ear_size))
+    canvas.set_at((ear_x + ear_size // 2, ear_y + ear_size // 2), paw)
+
+    # Eye + glint
+    eye_x = snout_base_x + 2
+    eye_y = snout_y + 1
+    canvas.set_at((eye_x, eye_y), eye)
+    if w >= 16:
+        canvas.set_at((eye_x + 1, eye_y), eye)
+    canvas.set_at((eye_x, max(0, eye_y - 1)), (255, 245, 215))
+
+    if tusk or telegraph:
+        fang_y = nose_y + 1
+        canvas.set_at((nose_x - 2, fang_y), (245, 248, 255))
+        if w >= 24:
+            canvas.set_at((nose_x - 2, fang_y + 1), (245, 248, 255))
+
+    return body_top, snout_base_x, snout_y
+
+
 def draw_mutated_rat(
     surface: pygame.Surface,
     x: float,
@@ -1197,254 +1436,218 @@ def draw_mutated_rat(
     anim_time: float,
     hurt_flash: bool = False,
     telegraph: bool = False,
+    state: str = "walk",
+    state_time: float = 0.0,
 ) -> None:
-    """Draw one of the mutated rat enemy types or the Rat King boss."""
-    canvas = pygame.Surface((w + 12, h + 10), pygame.SRCALPHA)
-    ox, oy = 6, 7
+    """Draw one of the mutated rat enemy types or boss inspired by carysaurus rat sprites."""
+    canvas = pygame.Surface((w + 14, h + 12), pygame.SRCALPHA)
+    ox, oy = 7, 8
 
-    outline = (62, 38, 76) if hurt_flash else (20, 16, 28)
-    fur = (255, 248, 252) if hurt_flash else COL_RAT_FUR
-    fur_hi = (255, 255, 255) if hurt_flash else (136, 124, 156)
-    dark = (228, 178, 210) if hurt_flash else COL_RAT_DARK
-    mutant = (255, 255, 190) if hurt_flash else COL_RAT_MUTANT
-    mutant_hi = (255, 255, 240) if hurt_flash else (216, 255, 172)
-    spine = (255, 178, 224) if hurt_flash else COL_RAT_SPINE
-    spine_hi = (255, 240, 250) if hurt_flash else (255, 165, 214)
-    eye = COL_RAT_EYE
+    # Carysaurus Hurt palette: crisp crimson-white flash inside dark outline
+    if hurt_flash:
+        outline = (62, 18, 36)
+        fur = (255, 138, 154)
+        fur_hi = (255, 232, 238)
+        dark = (212, 62, 92)
+        paw = (255, 215, 224)
+        tail_col = (255, 150, 172)
+        mutant = (255, 255, 190)
+        mutant_hi = (255, 255, 240)
+        spine = (255, 182, 224)
+        spine_hi = (255, 240, 250)
+        eye = (255, 255, 255)
+    else:
+        outline = (20, 16, 28)
+        fur = COL_RAT_FUR
+        fur_hi = (148, 136, 168)
+        dark = COL_RAT_DARK
+        paw = (232, 132, 162)
+        tail_col = (205, 118, 148)
+        mutant = COL_RAT_MUTANT
+        mutant_hi = (216, 255, 172)
+        spine = COL_RAT_SPINE
+        spine_hi = (255, 165, 214)
+        eye = COL_RAT_EYE
 
-    bob = int(round(math.sin(anim_time * 12.0)))
-    stride = 1 if int(anim_time * 11.0) % 2 == 0 else -1
-    tail_wave = int(round(math.sin(anim_time * 9.0) * 2))
+    pose = _rat_motion_pose(state, anim_time, state_time, hurt_flash, telegraph)
+    base_pal = {
+        "outline": outline,
+        "fur": fur,
+        "fur_hi": fur_hi,
+        "dark": dark,
+        "paw": paw,
+        "tail": tail_col,
+        "eye": eye,
+    }
+    death_frame = pose["death_frame"]
 
     if kind == "rat_king":
-        # Massive mutated Rat King boss (w=28, h=22)
-        pygame.draw.line(canvas, outline, (ox + 2, oy + h - 6), (1, oy + h - 10 + tail_wave), 4)
-        pygame.draw.line(canvas, spine, (ox + 2, oy + h - 6), (1, oy + h - 10 + tail_wave), 2)
-        canvas.set_at((1, oy + h - 10 + tail_wave), mutant)
-        _draw_outlined_rect(canvas, dark, outline, (ox + 4 + stride, oy + h - 4, 6, 4))
-        _draw_outlined_rect(canvas, dark, outline, (ox + w - 10 - stride, oy + h - 4, 6, 4))
-        # Hulking rounded haunch & arched shoulder silhouette
-        _draw_outlined_rect(canvas, dark, outline, (ox + 1, oy + 5 + bob, w - 4, h - 7))
-        pygame.draw.rect(canvas, dark, (ox + 4, oy + 3 + bob, w - 11, 3))
-        pygame.draw.line(canvas, outline, (ox + 4, oy + 3 + bob), (ox + w - 8, oy + 3 + bob), 1)
-        pygame.draw.rect(canvas, fur, (ox + 3, oy + 5 + bob, w - 9, h - 10))
-        pygame.draw.line(canvas, fur_hi, (ox + 5, oy + 5 + bob), (ox + w - 9, oy + 5 + bob), 1)
-        _draw_dorsal_spikes(canvas, (ox + 4, ox + 9, ox + 14), oy + 4 + bob, 4, spine, spine_hi, outline)
-        # Glowing toxic pustules with highlight
-        pygame.draw.circle(canvas, outline, (ox + 9, oy + 12 + bob), 4)
-        pygame.draw.circle(canvas, mutant, (ox + 9, oy + 12 + bob), 3)
-        canvas.set_at((ox + 8, oy + 11 + bob), mutant_hi)
-        pygame.draw.circle(canvas, outline, (ox + 16, oy + 10 + bob), 3)
-        pygame.draw.circle(canvas, mutant, (ox + 16, oy + 10 + bob), 2)
-        # Snout, notched mutant ear & crown
-        _draw_outlined_rect(canvas, fur, outline, (ox + w - 9, oy + 7 + bob, 10, 9))
-        pygame.draw.ellipse(canvas, outline, (ox + w - 12, oy + 2 + bob, 5, 6))
-        pygame.draw.ellipse(canvas, spine, (ox + w - 11, oy + 3 + bob, 3, 4))
-        _draw_crown(canvas, ox + w - 8, oy + 2 + bob, outline, COL_RAT_EYE)
-        # Glowing angry eye, nose, and twin fangs
-        pygame.draw.rect(canvas, eye, (ox + w - 6, oy + 9 + bob, 3, 2))
-        canvas.set_at((ox + w - 4, oy + 9 + bob), (255, 220, 220))
-        canvas.set_at((ox + w, oy + 10 + bob), COL_RAT_SPINE)
-        pygame.draw.rect(canvas, (245, 248, 255), (ox + w - 3, oy + 14 + bob, 2, 3))
-        pygame.draw.rect(canvas, (245, 248, 255), (ox + w - 6, oy + 14 + bob, 1, 2))
+        pal = dict(base_pal, tail=spine)
+        btop, sx, sy = _draw_rat_quadruped_base(
+            canvas, ox, oy, w, h, pose, pal, ear_size=5, tail_thick=2, tusk=True, telegraph=telegraph
+        )
+        if death_frame is None or death_frame < 4:
+            _draw_dorsal_spikes(canvas, (ox + 4, ox + 10, ox + 16), btop + 1, 4, spine, spine_hi, outline)
+            pygame.draw.circle(canvas, outline, (ox + 9, btop + 6), 4)
+            pygame.draw.circle(canvas, mutant, (ox + 9, btop + 6), 3)
+            canvas.set_at((ox + 8, btop + 5), mutant_hi)
+            pygame.draw.circle(canvas, outline, (ox + 16, btop + 5), 3)
+            pygame.draw.circle(canvas, mutant, (ox + 16, btop + 5), 2)
+            _draw_crown(canvas, sx + 1, sy - 5, outline, COL_RAT_EYE)
     elif kind == "rat_overlord":
-        # Cosmic Rat Overlord (Level 15 Boss, w=30, h=24)
-        armor_dark = (224, 210, 245) if hurt_flash else (48, 38, 78)
-        armor_mid = (255, 248, 255) if hurt_flash else (88, 72, 128)
-        armor_top = (255, 255, 255) if hurt_flash else (148, 128, 204)
-        armor_leg = (210, 190, 232) if hurt_flash else (44, 34, 68)
-        pygame.draw.line(canvas, outline, (ox + 2, oy + h - 6), (1, oy + h - 11 + tail_wave), 4)
-        pygame.draw.line(canvas, spine if hurt_flash else COL_RAT_PLASMA, (ox + 2, oy + h - 6), (1, oy + h - 11 + tail_wave), 2)
-        _draw_outlined_rect(canvas, armor_leg, outline, (ox + 4 + stride, oy + h - 4, 6, 4))
-        _draw_outlined_rect(canvas, armor_leg, outline, (ox + w - 10 - stride, oy + h - 4, 6, 4))
-        _draw_outlined_rect(canvas, armor_dark, outline, (ox + 1, oy + 5 + bob, w - 4, h - 7))
-        pygame.draw.rect(canvas, armor_mid, (ox + 4, oy + 3 + bob, w - 12, 3))
-        pygame.draw.line(canvas, outline, (ox + 4, oy + 3 + bob), (ox + w - 9, oy + 3 + bob), 1)
-        pygame.draw.rect(canvas, armor_mid, (ox + 3, oy + 5 + bob, w - 9, h - 10))
-        pygame.draw.line(canvas, armor_top, (ox + 5, oy + 5 + bob), (ox + w - 11, oy + 5 + bob), 1)
-        # Glowing plasma core vents on flank
-        for vx in (ox + 7, ox + 12):
-            pygame.draw.rect(canvas, COL_RAT_PLASMA, (vx, oy + 10 + bob, 3, 5))
-            pygame.draw.rect(canvas, (255, 210, 250), (vx + 1, oy + 11 + bob, 1, 3))
-        _draw_dorsal_spikes(canvas, (ox + 4, ox + 9, ox + 14), oy + 4 + bob, 5, COL_RAT_PLASMA, (255, 215, 250), outline)
-        # Cosmic snout & clean glass dome visor
-        _draw_outlined_rect(canvas, fur, outline, (ox + w - 10, oy + 7 + bob, 9, 8))
-        pygame.draw.circle(canvas, (125, 225, 255), (ox + w - 6, oy + 9 + bob), 6, 1)
-        pygame.draw.arc(canvas, (235, 250, 255), (ox + w - 11, oy + 4 + bob, 9, 9), 1.4, 2.7, 1)
-        _draw_crown(canvas, ox + w - 9, oy + 1 + bob, outline, COL_RAT_ELECTRIC)
-        pygame.draw.rect(canvas, COL_RAT_PLASMA, (ox + w - 7, oy + 9 + bob, 4, 2))
-        canvas.set_at((ox + w - 4, oy + 9 + bob), (255, 240, 255))
-        pygame.draw.rect(canvas, (245, 248, 255), (ox + w - 3, oy + 14 + bob, 2, 3))
+        armor_dark = dark if hurt_flash else (48, 38, 78)
+        armor_mid = fur if hurt_flash else (96, 80, 142)
+        armor_hi = fur_hi if hurt_flash else (158, 140, 216)
+        pal = dict(base_pal, fur=armor_mid, fur_hi=armor_hi, dark=armor_dark, tail=COL_RAT_PLASMA, eye=COL_RAT_PLASMA)
+        btop, sx, sy = _draw_rat_quadruped_base(
+            canvas, ox, oy, w, h, pose, pal, ear_size=5, tail_thick=2, tusk=True, telegraph=telegraph
+        )
+        if death_frame is None or death_frame < 4:
+            for vx in (ox + 7, ox + 13):
+                pygame.draw.rect(canvas, COL_RAT_PLASMA, (vx, btop + 5, 3, 4))
+                pygame.draw.rect(canvas, (255, 215, 250), (vx + 1, btop + 6, 1, 2))
+            _draw_dorsal_spikes(canvas, (ox + 4, ox + 10, ox + 16), btop + 1, 5, COL_RAT_PLASMA, (255, 220, 252), outline)
+            pygame.draw.circle(canvas, (125, 225, 255), (sx + 2, sy + 2), 6, 1)
+            _draw_crown(canvas, sx, sy - 5, outline, COL_RAT_ELECTRIC)
     elif kind == "astro_rat":
-        # Cosmic Void-Suit Rat (w=16, h=14) - spiked plasma pack + plasma bolts!
-        suit_boot = (208, 202, 232) if hurt_flash else (62, 70, 96)
-        suit_mid = (255, 250, 255) if hurt_flash else (194, 206, 232)
-        suit_shade = (224, 218, 245) if hurt_flash else (98, 110, 144)
-        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 4), (0, oy + h - 7 + tail_wave), 3)
-        pygame.draw.line(canvas, spine if hurt_flash else COL_RAT_PLASMA, (ox + 1, oy + h - 4), (0, oy + h - 7 + tail_wave), 1)
-        _draw_outlined_rect(canvas, suit_boot, outline, (ox + 3 + stride // 2, oy + h - 3, 3, 3))
-        _draw_outlined_rect(canvas, suit_boot, outline, (ox + w - 6 - stride // 2, oy + h - 3, 3, 3))
-        _draw_outlined_rect(canvas, suit_mid, outline, (ox + 1, oy + 4 + bob, w - 3, h - 5))
-        pygame.draw.rect(canvas, suit_shade, (ox + 2, oy + 7 + bob, w - 5, h - 9))
-        pygame.draw.rect(canvas, (255, 255, 255) if hurt_flash else (242, 248, 255), (ox + 3, oy + 5 + bob, w - 7, 2))
-        _draw_dorsal_spikes(canvas, (ox + 2, ox + 6), oy + 4 + bob, 5, COL_RAT_PLASMA, (255, 210, 248), outline)
-        # Bubble helmet with glare highlight
-        _draw_outlined_rect(canvas, fur, outline, (ox + w - 8, oy + 4 + bob, 6, 5))
-        pygame.draw.circle(canvas, (120, 225, 255), (ox + w - 5, oy + 6 + bob), 5, 1)
-        canvas.set_at((ox + w - 7, oy + 3 + bob), (245, 252, 255))
-        pygame.draw.rect(canvas, COL_RAT_PLASMA, (ox + w - 5, oy + 5 + bob, 2, 2))
+        suit_mid = fur if hurt_flash else (188, 200, 228)
+        suit_dark = dark if hurt_flash else (74, 84, 118)
+        suit_hi = fur_hi if hurt_flash else (238, 245, 255)
+        pal = dict(base_pal, fur=suit_mid, fur_hi=suit_hi, dark=suit_dark, tail=COL_RAT_PLASMA, eye=COL_RAT_PLASMA)
+        btop, sx, sy = _draw_rat_quadruped_base(
+            canvas, ox, oy, w, h, pose, pal, ear_size=4, tail_thick=1, telegraph=telegraph
+        )
+        if death_frame is None or death_frame < 4:
+            _draw_dorsal_spikes(canvas, (ox + 3, ox + 7), btop + 1, 4, COL_RAT_PLASMA, (255, 215, 250), outline)
+            pygame.draw.circle(canvas, (120, 225, 255), (sx + 2, sy + 1), 5, 1)
+            canvas.set_at((sx, sy - 2), (245, 252, 255))
     elif kind == "storm_rat":
-        # Storm-Cloud Puff Rat (w=16, h=13) - cloud fur + lightning bolts!
-        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 4), (0, oy + h - 8 + tail_wave), 3)
-        pygame.draw.line(canvas, COL_RAT_STORM, (ox + 1, oy + h - 4), (0, oy + h - 8 + tail_wave), 1)
-        cloud_col = (232, 224, 248) if hurt_flash else (112, 124, 154)
-        puff_col = (255, 244, 188) if telegraph else (178, 192, 220)
-        puff_hi = (255, 252, 225) if telegraph else (222, 232, 250)
-        _draw_outlined_rect(canvas, dark, outline, (ox + 3, oy + h - 3, 3, 3))
-        _draw_outlined_rect(canvas, dark, outline, (ox + w - 6, oy + h - 3, 3, 3))
-        pygame.draw.circle(canvas, outline, (ox + 5, oy + 7 + bob), 6)
-        pygame.draw.circle(canvas, outline, (ox + 10, oy + 6 + bob), 6)
-        pygame.draw.circle(canvas, cloud_col, (ox + 5, oy + 7 + bob), 5)
-        pygame.draw.circle(canvas, puff_col, (ox + 10, oy + 6 + bob), 5)
-        pygame.draw.circle(canvas, puff_hi, (ox + 9, oy + 4 + bob), 2)
-        # Zigzag electric horn & glowing storm eye
-        pygame.draw.polygon(canvas, outline, [(ox + 5, oy + 3 + bob), (ox + 7, oy - 2 + bob), (ox + 9, oy + 3 + bob)])
-        pygame.draw.rect(canvas, COL_RAT_STORM, (ox + 6, oy + bob, 2, 3))
-        pygame.draw.rect(canvas, COL_RAT_STORM, (ox + w - 4, oy + 5 + bob, 3, 2))
-        canvas.set_at((ox + w - 2, oy + 5 + bob), (255, 255, 230))
+        cloud_col = dark if hurt_flash else (112, 124, 154)
+        puff_col = fur if hurt_flash else ((255, 244, 188) if telegraph else (178, 192, 220))
+        puff_hi = fur_hi if hurt_flash else (228, 236, 252)
+        pal = dict(base_pal, fur=puff_col, fur_hi=puff_hi, dark=cloud_col, tail=COL_RAT_STORM, eye=COL_RAT_STORM)
+        btop, sx, sy = _draw_rat_quadruped_base(
+            canvas, ox, oy, w, h, pose, pal, ear_size=4, tail_thick=1, telegraph=telegraph
+        )
+        if death_frame is None or death_frame < 4:
+            pygame.draw.circle(canvas, puff_col, (ox + 6, btop + 2), 4)
+            pygame.draw.circle(canvas, puff_hi, (ox + 6, btop + 1), 2)
+            pygame.draw.polygon(canvas, outline, [(ox + 5, btop + 1), (ox + 7, btop - 4), (ox + 9, btop + 1)])
+            pygame.draw.rect(canvas, COL_RAT_STORM, (ox + 6, btop - 2, 2, 3))
     elif kind == "blink":
-        # Bio-Static Blink Rat (w=14, h=11) - cyan electric fur + dash lunge!
         elec = (255, 255, 255) if (hurt_flash or telegraph) else COL_RAT_ELECTRIC
-        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 3), (0, oy + h - 6 + tail_wave), 3)
-        pygame.draw.line(canvas, elec, (ox + 1, oy + h - 3), (0, oy + h - 6 + tail_wave), 1)
-        _draw_outlined_rect(canvas, dark, outline, (ox + 2 + stride // 2, oy + h - 3, 3, 3))
-        _draw_outlined_rect(canvas, dark, outline, (ox + w - 5 - stride // 2, oy + h - 3, 3, 3))
-        body_col = (224, 244, 255) if hurt_flash else ((66, 114, 156) if telegraph else (44, 72, 102))
-        coat_col = (255, 255, 255) if hurt_flash else ((112, 194, 238) if telegraph else (76, 122, 162))
-        _draw_outlined_rect(canvas, body_col, outline, (ox + 1, oy + 2 + bob, w - 3, h - 3))
-        pygame.draw.rect(canvas, coat_col, (ox + 2, oy + 3 + bob, w - 5, 3))
-        pygame.draw.rect(canvas, elec, (ox + 3, oy + 1 + bob, 6, 2))
-        _draw_outlined_rect(canvas, coat_col, outline, (ox + w - 5, oy + 3 + bob, 6, 5))
-        pygame.draw.rect(canvas, COL_GOLD, (ox + w - 3, oy + 4 + bob, 2, 2))
-        canvas.set_at((ox + w - 2, oy + 4 + bob), (255, 252, 210))
-        if telegraph:
-            # Detailed crackling lightning arcs instead of a white rectangle box
-            spark_flip = 1 if int(anim_time * 24.0) % 2 == 0 else -1
-            pygame.draw.line(canvas, (255, 255, 255), (ox + 2, oy + bob), (ox + 4, oy - 2 + bob), 1)
-            pygame.draw.line(canvas, COL_RAT_ELECTRIC, (ox + 4, oy - 2 + bob), (ox + 6, oy + bob), 1)
-            pygame.draw.line(canvas, (255, 255, 255), (ox + 8, oy + bob), (ox + 10, oy - 2 + bob), 1)
-            canvas.set_at((ox + w + 1, oy + 5 + bob + spark_flip), (255, 255, 255))
-            canvas.set_at((ox + w + 2, oy + 4 + bob), COL_RAT_ELECTRIC)
-    elif kind == "winged":
-        # Mutant Bat-Rat (w=14, h=12) - flying/swooping winged mutant!
-        wing_flap = int(round(math.sin(anim_time * 22.0) * 4))
-        wing_col = (255, 255, 255) if hurt_flash else COL_RAT_WING
-        wing_rib = (240, 210, 250) if hurt_flash else (112, 54, 134)
-        l_wing = [(ox + 5, oy + 5), (ox - 4, oy + 1 - wing_flap), (ox + 2, oy + 8)]
-        r_wing = [(ox + 8, oy + 5), (ox + w + 3, oy + 1 - wing_flap), (ox + w - 2, oy + 8)]
-        pygame.draw.polygon(canvas, wing_col, l_wing)
-        pygame.draw.polygon(canvas, outline, l_wing, 1)
-        pygame.draw.line(canvas, wing_rib, (ox + 4, oy + 5), (ox - 1, oy + 3 - wing_flap // 2), 1)
-        pygame.draw.polygon(canvas, wing_col, r_wing)
-        pygame.draw.polygon(canvas, outline, r_wing, 1)
-        pygame.draw.line(canvas, wing_rib, (ox + 9, oy + 5), (ox + w, oy + 3 - wing_flap // 2), 1)
-        _draw_outlined_rect(canvas, fur, outline, (ox + 3, oy + 3, w - 6, h - 4))
-        pygame.draw.line(canvas, fur_hi, (ox + 4, oy + 4), (ox + w - 5, oy + 4), 1)
-        _draw_outlined_rect(canvas, dark, outline, (ox + w - 6, oy, 4, 4))
-        canvas.set_at((ox + w - 4, oy + 1), COL_RAT_SPINE)
-        pygame.draw.rect(canvas, COL_GOLD, (ox + w - 5, oy + 5, 2, 2))
-        canvas.set_at((ox + w - 4, oy + 5), (255, 252, 210))
+        body_col = dark if hurt_flash else ((66, 114, 156) if telegraph else (44, 72, 102))
+        coat_col = fur if hurt_flash else ((112, 194, 238) if telegraph else (76, 122, 162))
+        pal = dict(base_pal, fur=coat_col, fur_hi=elec, dark=body_col, tail=elec, eye=COL_GOLD)
+        btop, sx, _sy = _draw_rat_quadruped_base(
+            canvas, ox, oy, w, h, pose, pal, ear_size=4, tail_thick=1, telegraph=telegraph
+        )
+        if death_frame is None or death_frame < 4:
+            pygame.draw.rect(canvas, elec, (ox + 3, btop, 5, 2))
+            if telegraph:
+                spark_flip = 1 if int(anim_time * 24.0) % 2 == 0 else -1
+                pygame.draw.line(canvas, (255, 255, 255), (ox + 2, btop - 1), (ox + 4, btop - 3), 1)
+                pygame.draw.line(canvas, COL_RAT_ELECTRIC, (ox + 4, btop - 3), (ox + 6, btop - 1), 1)
+                canvas.set_at((ox + w + 2, btop + 3 + spark_flip), (255, 255, 255))
     elif kind == "hulk":
-        # Spiked Armored Charger Rat (w=18, h=14) - cannot be stomped!
-        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 4), (0, oy + h - 7 + tail_wave), 3)
-        pygame.draw.line(canvas, spine, (ox + 1, oy + h - 4), (0, oy + h - 7 + tail_wave), 1)
-        _draw_outlined_rect(canvas, dark, outline, (ox + 3 + stride // 2, oy + h - 3, 4, 3))
-        _draw_outlined_rect(canvas, dark, outline, (ox + w - 7 - stride // 2, oy + h - 3, 4, 3))
-        _draw_outlined_rect(canvas, dark, outline, (ox + 1, oy + 3 + bob, w - 2, h - 4))
-        pygame.draw.rect(canvas, fur, (ox + 3, oy + 5 + bob, w - 6, h - 7))
-        pygame.draw.line(canvas, fur_hi, (ox + 4, oy + 5 + bob), (ox + w - 5, oy + 5 + bob), 1)
-        _draw_dorsal_spikes(canvas, (ox + 2, ox + 7, ox + 12), oy + 3 + bob, 6, spine, spine_hi, outline)
-        # Snout, glaring eye & jutting tusk
-        _draw_outlined_rect(canvas, fur, outline, (ox + w - 6, oy + 5 + bob, 7, 6))
-        pygame.draw.rect(canvas, eye, (ox + w - 4, oy + 6 + bob, 3, 2))
-        canvas.set_at((ox + w - 3, oy + 6 + bob), (255, 220, 220))
-        pygame.draw.rect(canvas, (245, 248, 255), (ox + w - 1, oy + 8 + bob, 1, 2))
+        pal = dict(base_pal, tail=spine)
+        btop, _sx, _sy = _draw_rat_quadruped_base(
+            canvas, ox, oy, w, h, pose, pal, ear_size=4, tail_thick=1, tusk=True, telegraph=telegraph
+        )
+        if death_frame is None or death_frame < 4:
+            _draw_dorsal_spikes(canvas, (ox + 2, ox + 7, ox + 12), btop + 1, 5, spine, spine_hi, outline)
     elif kind == "spitter":
-        # Acid Spitter Rat (w=14, h=12)
-        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 4), (0, oy + h - 6 + tail_wave), 3)
-        pygame.draw.line(canvas, mutant, (ox + 1, oy + h - 4), (0, oy + h - 6 + tail_wave), 1)
-        _draw_outlined_rect(canvas, dark, outline, (ox + 2 + stride // 2, oy + h - 3, 3, 3))
-        _draw_outlined_rect(canvas, dark, outline, (ox + w - 5 - stride // 2, oy + h - 3, 3, 3))
-        _draw_outlined_rect(canvas, dark, outline, (ox + 1, oy + 2 + bob, w - 2, h - 3))
-        # Swollen glowing green acid sac on back with outline + highlight bubble
-        sac_r = 4 if telegraph else 3
-        pygame.draw.circle(canvas, outline, (ox + 6, oy + 4 + bob), sac_r + 1)
-        pygame.draw.circle(canvas, mutant, (ox + 6, oy + 4 + bob), sac_r)
-        canvas.set_at((ox + 5, oy + 3 + bob), mutant_hi)
-        _draw_outlined_rect(canvas, fur, outline, (ox + w - 6, oy + 4 + bob, 7, 5))
-        pygame.draw.rect(canvas, mutant, (ox + w - 3, oy + 5 + bob, 2, 2))
-        canvas.set_at((ox + w, oy + 7 + bob), mutant_hi)
+        pal = dict(base_pal, tail=mutant, eye=mutant)
+        btop, _sx, _sy = _draw_rat_quadruped_base(
+            canvas, ox, oy, w, h, pose, pal, ear_size=4, tail_thick=1, telegraph=telegraph
+        )
+        if death_frame is None or death_frame < 4:
+            sac_r = 4 if telegraph else 3
+            pygame.draw.circle(canvas, outline, (ox + 6, btop + 1), sac_r + 1)
+            pygame.draw.circle(canvas, mutant, (ox + 6, btop + 1), sac_r)
+            canvas.set_at((ox + 5, btop), mutant_hi)
     elif kind == "aquatic":
-        # Flooded Tunnel Fin-Rat (w=14, h=11)
         fin_col = (255, 255, 220) if hurt_flash else (52, 215, 198)
-        scale_col = (232, 245, 255) if hurt_flash else (68, 126, 134)
-        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 4), (0, oy + h - 6 + tail_wave), 3)
-        pygame.draw.line(canvas, fin_col, (ox + 1, oy + h - 4), (0, oy + h - 6 + tail_wave), 1)
-        pygame.draw.polygon(canvas, fin_col, [(ox + 4, oy + 2 + bob), (ox + 7, oy - 3 + bob), (ox + 9, oy + 2 + bob)])
-        pygame.draw.polygon(canvas, outline, [(ox + 4, oy + 2 + bob), (ox + 7, oy - 3 + bob), (ox + 9, oy + 2 + bob)], 1)
-        _draw_outlined_rect(canvas, scale_col, outline, (ox + 1, oy + 2 + bob, w - 3, h - 4))
-        pygame.draw.rect(canvas, fin_col, (ox + 3, oy + 5 + bob, w - 6, 2))
-        _draw_outlined_rect(canvas, fur, outline, (ox + w - 5, oy + 3 + bob, 6, 5))
-        pygame.draw.rect(canvas, COL_GOLD, (ox + w - 3, oy + 4 + bob, 2, 2))
+        scale_col = fur if hurt_flash else (68, 134, 142)
+        scale_dk = dark if hurt_flash else (42, 82, 92)
+        pal = dict(base_pal, fur=scale_col, fur_hi=fin_col, dark=scale_dk, tail=fin_col, eye=COL_GOLD)
+        btop, _sx, _sy = _draw_rat_quadruped_base(
+            canvas, ox, oy, w, h, pose, pal, ear_size=3, tail_thick=1, telegraph=telegraph
+        )
+        if death_frame is None or death_frame < 4:
+            fin_pts = [(ox + 4, btop + 1), (ox + 7, btop - 4), (ox + 10, btop + 1)]
+            pygame.draw.polygon(canvas, fin_col, fin_pts)
+            pygame.draw.polygon(canvas, outline, fin_pts, 1)
     elif kind == "drone_rat":
-        # Industrial / Rocket Armored Security Drone-Rat (w=16, h=13)
-        steel = (242, 246, 255) if hurt_flash else (122, 132, 152)
-        steel_dk = (205, 212, 232) if hurt_flash else (72, 78, 96)
-        visor = (255, 225, 175) if telegraph else (255, 92, 62)
-        pygame.draw.line(canvas, outline, (ox + 6, oy + 2 + bob), (ox + 6, oy - 3 + bob), 2)
-        canvas.set_at((ox + 6, oy - 3 + bob), visor)
-        _draw_outlined_rect(canvas, steel_dk, outline, (ox + 2, oy + h - 3, w - 5, 3))
-        _draw_outlined_rect(canvas, steel, outline, (ox + 1, oy + 2 + bob, w - 3, h - 4))
-        _draw_dorsal_spikes(canvas, (ox + 2, ox + 8), oy + 2 + bob, 4, visor, (255, 248, 220), outline)
-        _draw_outlined_rect(canvas, steel_dk, outline, (ox + w - 6, oy + 4 + bob, 7, 6))
-        pygame.draw.rect(canvas, visor, (ox + w - 4, oy + 5 + bob, 4, 2))
+        steel = fur if hurt_flash else (126, 136, 158)
+        steel_dk = dark if hurt_flash else (68, 74, 92)
+        visor = (255, 232, 185) if telegraph else (255, 92, 62)
+        pal = dict(base_pal, fur=steel, fur_hi=(200, 210, 232), dark=steel_dk, paw=visor, tail=visor, eye=visor)
+        btop, sx, sy = _draw_rat_quadruped_base(
+            canvas, ox, oy, w, h, pose, pal, ear_size=3, tail_thick=1, telegraph=telegraph
+        )
+        if death_frame is None or death_frame < 4:
+            pygame.draw.line(canvas, outline, (ox + 6, btop), (ox + 6, btop - 4), 2)
+            canvas.set_at((ox + 6, btop - 4), visor)
+            _draw_dorsal_spikes(canvas, (ox + 3, ox + 9), btop + 1, 3, visor, (255, 248, 220), outline)
+            pygame.draw.rect(canvas, visor, (sx + 1, sy + 1, 4, 2))
+    elif kind == "winged":
+        bob = int(pose["bob"] or 0)
+        wing_flap = int(round(math.sin(anim_time * 22.0) * 4))
+        wing_col = (255, 210, 220) if hurt_flash else COL_RAT_WING
+        wing_rib = (240, 210, 250) if hurt_flash else (112, 54, 134)
+        if death_frame is None or death_frame < 3:
+            l_wing = [(ox + 5, oy + 5 + bob), (ox - 4, oy + 1 - wing_flap), (ox + 2, oy + 8 + bob)]
+            r_wing = [(ox + 8, oy + 5 + bob), (ox + w + 3, oy + 1 - wing_flap), (ox + w - 2, oy + 8 + bob)]
+            pygame.draw.polygon(canvas, wing_col, l_wing)
+            pygame.draw.polygon(canvas, outline, l_wing, 1)
+            pygame.draw.line(canvas, wing_rib, (ox + 4, oy + 5 + bob), (ox - 1, oy + 3 - wing_flap // 2), 1)
+            pygame.draw.polygon(canvas, wing_col, r_wing)
+            pygame.draw.polygon(canvas, outline, r_wing, 1)
+            pygame.draw.line(canvas, wing_rib, (ox + 9, oy + 5 + bob), (ox + w, oy + 3 - wing_flap // 2), 1)
+        _draw_rat_quadruped_base(
+            canvas, ox, oy, w, h, pose, dict(base_pal, eye=COL_GOLD), ear_size=4, tail_thick=1, telegraph=telegraph
+        )
     elif kind == "wall_crawler":
-        # Wall-Climbing Spider Rat (w=12, h=12)
-        crawl_col = (245, 225, 255) if hurt_flash else (96, 78, 124)
-        for ly in (oy + 2, oy + 6, oy + 10):
-            pygame.draw.line(canvas, outline, (ox, ly), (ox - 3, ly - 1 + stride), 2)
-            pygame.draw.line(canvas, outline, (ox + w, ly), (ox + w + 3, ly + 1 - stride), 2)
-        _draw_outlined_rect(canvas, crawl_col, outline, (ox + 1, oy + 1, w - 2, h - 2))
-        pygame.draw.rect(canvas, mutant, (ox + 3, oy + 3, w - 6, 3))
-        pygame.draw.rect(canvas, COL_RAT_EYE, (ox + w - 5, oy + 6, 2, 2))
-        pygame.draw.rect(canvas, COL_RAT_EYE, (ox + w - 8, oy + 6, 2, 2))
+        crawl_col = fur if hurt_flash else (106, 86, 136)
+        crawl_dk = dark if hurt_flash else (62, 48, 86)
+        stride = int(pose["stride_near"] or 0)
+        if death_frame is None or death_frame < 4:
+            for ly in (oy + 3, oy + 6, oy + 9):
+                pygame.draw.line(canvas, outline, (ox + 1, ly), (ox - 3, ly - 1 + stride), 2)
+                pygame.draw.line(canvas, outline, (ox + w - 1, ly), (ox + w + 3, ly + 1 - stride), 2)
+        pal = dict(base_pal, fur=crawl_col, dark=crawl_dk, tail=mutant)
+        btop, sx, sy = _draw_rat_quadruped_base(
+            canvas, ox, oy, w, h, pose, pal, ear_size=3, tail_thick=1, telegraph=telegraph
+        )
+        if death_frame is None or death_frame < 4:
+            pygame.draw.rect(canvas, mutant, (ox + 3, btop + 2, 4, 2))
+            canvas.set_at((sx, sy + 2), COL_RAT_EYE)
     elif kind == "zero_g":
-        # Zero-Gravity Cosmic Mutant Rat (w=15, h=13)
+        bob = int(pose["bob"] or 0)
         orb_col = (255, 240, 255) if hurt_flash else COL_RAT_PLASMA
-        body_z = (232, 220, 255) if hurt_flash else (106, 76, 168)
-        pygame.draw.circle(canvas, outline, (ox + w // 2, oy + h // 2 + bob), 8, 1)
-        pygame.draw.circle(canvas, COL_RAT_ELECTRIC, (ox + w // 2, oy + h // 2 + bob), 7, 1)
-        _draw_outlined_rect(canvas, body_z, outline, (ox + 2, oy + 3 + bob, w - 4, h - 5))
-        pygame.draw.rect(canvas, orb_col, (ox + 4, oy + 4 + bob, 4, 2))
-        pygame.draw.rect(canvas, (255, 250, 210), (ox + w - 5, oy + 5 + bob, 3, 2))
+        body_z = fur if hurt_flash else (112, 82, 174)
+        body_dk = dark if hurt_flash else (66, 46, 118)
+        if death_frame is None or death_frame < 3:
+            pygame.draw.circle(canvas, outline, (ox + w // 2, oy + h // 2 + bob), 8, 1)
+            pygame.draw.circle(canvas, COL_RAT_ELECTRIC, (ox + w // 2, oy + h // 2 + bob), 7, 1)
+        pal = dict(base_pal, fur=body_z, dark=body_dk, tail=orb_col, eye=(255, 250, 210))
+        btop, _sx, _sy = _draw_rat_quadruped_base(
+            canvas, ox, oy, w, h, pose, pal, ear_size=4, tail_thick=1, telegraph=telegraph
+        )
+        if death_frame is None or death_frame < 4:
+            pygame.draw.rect(canvas, orb_col, (ox + 4, btop + 2, 4, 2))
     else:
-        # Sewer Stalker Rat (w=14, h=10)
-        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 3), (0, oy + h - 5 + tail_wave), 3)
-        pygame.draw.line(canvas, (195, 118, 152), (ox + 1, oy + h - 3), (0, oy + h - 5 + tail_wave), 1)
-        _draw_outlined_rect(canvas, dark, outline, (ox + 2 + stride // 2, oy + h - 3, 3, 3))
-        _draw_outlined_rect(canvas, dark, outline, (ox + w - 5 - stride // 2, oy + h - 3, 3, 3))
-        _draw_outlined_rect(canvas, fur, outline, (ox + 1, oy + 2 + bob, w - 3, h - 3))
-        pygame.draw.line(canvas, fur_hi, (ox + 3, oy + 3 + bob), (ox + w - 4, oy + 3 + bob), 1)
-        pygame.draw.rect(canvas, dark, (ox + 3, oy + 1 + bob, 5, 2))
-        # Mutant green patch + highlight
-        pygame.draw.rect(canvas, mutant, (ox + 4, oy + 4 + bob, 3, 2))
-        canvas.set_at((ox + 5, oy + 4 + bob), mutant_hi)
-        # Pointed snout + notched ear + red eye + pink nose
-        _draw_outlined_rect(canvas, fur, outline, (ox + w - 5, oy + 3 + bob, 6, 4))
-        _draw_outlined_rect(canvas, dark, outline, (ox + w - 6, oy + bob, 3, 3))
-        canvas.set_at((ox + w - 5, oy + 1 + bob), (225, 125, 155))
-        pygame.draw.rect(canvas, eye, (ox + w - 3, oy + 4 + bob, 2, 2))
-        canvas.set_at((ox + w, oy + 4 + bob), (235, 120, 145))
+        # Sewer Stalker Rat with carysaurus quadruped silhouette + mutant patch
+        btop, _sx, _sy = _draw_rat_quadruped_base(
+            canvas, ox, oy, w, h, pose, base_pal, ear_size=4, tail_thick=1, telegraph=telegraph
+        )
+        if death_frame is None or death_frame < 4:
+            pygame.draw.rect(canvas, mutant, (ox + 4, btop + 2, 3, 2))
+            canvas.set_at((ox + 5, btop + 2), mutant_hi)
+
+    if death_frame is not None and death_frame >= 4:
+        canvas.set_alpha(190 if death_frame == 4 else 115)
 
     if facing < 0:
         canvas = pygame.transform.flip(canvas, True, False)
