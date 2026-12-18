@@ -239,12 +239,33 @@ LOADER_MARKUP = r"""
     (() => {
         let audioCtx = null;
         let noiseBuf = null;
+        let htmlAudioUnlocked = false;
+        const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
         const resumeKnownCtx = (ctx) => {
-            if (ctx && typeof ctx.resume === "function" && ctx.state === "suspended") {
+            if (ctx && typeof ctx.resume === "function" && ctx.state !== "running") {
                 Promise.resolve(ctx.resume()).catch(() => {});
             }
         };
-        window.__cathunterUnlockAudio = () => {
+        const setPlaybackSession = () => {
+            try {
+                if (navigator.audioSession && navigator.audioSession.type !== "playback") {
+                    navigator.audioSession.type = "playback";
+                }
+            } catch (_) {}
+            if (!htmlAudioUnlocked) {
+                htmlAudioUnlocked = true;
+                try {
+                    const el = new Audio(SILENT_WAV);
+                    el.setAttribute("playsinline", "");
+                    el.volume = 0.01;
+                    Promise.resolve(el.play()).catch(() => { htmlAudioUnlocked = false; });
+                } catch (_) {
+                    htmlAudioUnlocked = false;
+                }
+            }
+        };
+        window.chUnlockAudio = () => {
+            setPlaybackSession();
             try {
                 const AC = window.AudioContext || window.webkitAudioContext;
                 if (AC && !audioCtx) {
@@ -261,11 +282,14 @@ LOADER_MARKUP = r"""
                 if (window.SDL2) resumeKnownCtx(window.SDL2.audioContext);
                 if (window.Module && window.Module.SDL2) resumeKnownCtx(window.Module.SDL2.audioContext);
             } catch (_) {}
-            return Boolean(audioCtx);
+            return Boolean(audioCtx && audioCtx.state === "running");
         };
-        window.__cathunterPlaySfx = (dur, fStart, fEnd, wave, vol) => {
+        window.chPlaySfx = (dur, fStart, fEnd, wave, vol) => {
             try {
-                if (!audioCtx && !window.__cathunterUnlockAudio()) return false;
+                if (!audioCtx) {
+                    window.chUnlockAudio();
+                }
+                if (!audioCtx) return false;
                 resumeKnownCtx(audioCtx);
                 const now = audioCtx.currentTime;
                 const d = Math.max(0.02, Number(dur) || 0.1);
@@ -300,13 +324,13 @@ LOADER_MARKUP = r"""
                     osc.start(now);
                     osc.stop(now + d);
                 }
-                return true;
+                return audioCtx.state === "running";
             } catch (_) {
                 return false;
             }
         };
-        const unlockAudio = () => { window.__cathunterUnlockAudio(); };
-        ["touchstart", "touchend", "pointerdown", "mousedown", "keydown"].forEach((ev) => {
+        const unlockAudio = () => { window.chUnlockAudio(); };
+        ["touchend", "pointerup", "mouseup", "click", "keydown"].forEach((ev) => {
             window.addEventListener(ev, unlockAudio, { capture: true, passive: true });
         });
 

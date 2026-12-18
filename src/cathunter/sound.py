@@ -35,7 +35,7 @@ class SoundManager:
         self.enabled = False
         self.muted = False
         self.sounds: dict[str, pygame.mixer.Sound] = {}
-        self._web_sfx_fn = None
+        self._web_window = None
         if enabled and sys.platform != "emscripten":
             self.ensure_initialized()
 
@@ -49,17 +49,14 @@ class SoundManager:
 
                 win = getattr(platform, "window", None)
                 if win is not None:
-                    unlock = getattr(win, "__cathunterUnlockAudio", None)
-                    if unlock is not None:
-                        unlock()
-                    sfx_fn = getattr(win, "__cathunterPlaySfx", None)
-                    if sfx_fn is not None:
-                        self._web_sfx_fn = sfx_fn
+                    self._web_window = win
+                    if hasattr(win, "chUnlockAudio"):
+                        win.chUnlockAudio()
+                    if hasattr(win, "chPlaySfx"):
                         self.enabled = True
-                        return
             except Exception:
                 pass
-        if self.enabled:
+        if self.sounds:
             return
         try:
             if not pygame.mixer.get_init():
@@ -70,7 +67,8 @@ class SoundManager:
             self.enabled = True
             self._build_sounds()
         except pygame.error:
-            self.enabled = False
+            if self._web_window is None:
+                self.enabled = False
 
     def _synth(
         self,
@@ -110,11 +108,11 @@ class SoundManager:
     def play(self, name: str) -> None:
         if not self.enabled or self.muted:
             return
-        if self._web_sfx_fn is not None:
+        if self._web_window is not None and hasattr(self._web_window, "chPlaySfx"):
             spec = SOUND_SPECS.get(name)
             if spec is not None:
                 try:
-                    if self._web_sfx_fn(*spec):
+                    if self._web_window.chPlaySfx(*spec):
                         return
                 except Exception:
                     pass

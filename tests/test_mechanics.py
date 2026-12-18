@@ -877,8 +877,9 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertNotIn("(vw / vh) > 2.6", result)
         self.assertNotIn("Tap for Fullscreen", result)
         self.assertIn("Rotate horizontally for fullscreen", result)
-        self.assertIn("__cathunterUnlockAudio", result)
-        self.assertIn("__cathunterPlaySfx", result)
+        self.assertIn("chUnlockAudio", result)
+        self.assertIn("chPlaySfx", result)
+        self.assertIn("audioSession", result)
         self.assertIn("capture: true", result)
         self.assertIn('id="infobox"', result)
         # Ensure canvas/infobox are queried dynamically inside callbacks (never null before body parses)
@@ -1224,8 +1225,8 @@ class TestCatHunterMechanics(unittest.TestCase):
         played_calls: list[tuple] = []
         unlocked_calls: list[bool] = []
         fake_win = types.SimpleNamespace(
-            __cathunterUnlockAudio=lambda: unlocked_calls.append(True) or True,
-            __cathunterPlaySfx=lambda *args: played_calls.append(args) or True,
+            chUnlockAudio=lambda: unlocked_calls.append(True) or True,
+            chPlaySfx=lambda *args: played_calls.append(args) or True,
         )
         fake_platform = types.SimpleNamespace(window=fake_win)
         with (
