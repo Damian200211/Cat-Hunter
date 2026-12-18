@@ -78,6 +78,10 @@ class PresentationTests(unittest.TestCase):
             g.render()
             g._handle_tap(option_rect(0, 4).center)
             self.assertEqual((g.state, g.sound.current_act), ("PLAYING", 5))
+            g.load_stage(2)
+            self.assertEqual(g.sound.current_act, 6)
+            g.load_stage(14)
+            self.assertEqual(g.sound.current_act, 6)
 
     def test_recordings_and_mixer_playback(self):
         clips = list(AUDIO.glob("*.wav"))
@@ -89,7 +93,7 @@ class PresentationTests(unittest.TestCase):
             with wave.open(str(clip), "rb") as w:
                 duration = w.getnframes()/w.getframerate()
             self.assertAlmostEqual(manager.sounds[clip.stem].get_length(), duration, delta=.003)
-        for index in range(6):
+        for index in range(7):
             manager.set_act(index)
             self.assertTrue(pygame.mixer.music.get_busy())
         manager.sync_muted(True)

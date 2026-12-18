@@ -50,7 +50,7 @@ from cathunter.renderer import (
 )
 from cathunter.savegame import SaveData, SaveManager
 from cathunter.settings import ACTION_LABELS, SettingsManager
-from cathunter.sound import SoundManager, TITLE_THEME
+from cathunter.sound import BOSS_THEME, SoundManager, TITLE_THEME
 from cathunter.title import AMBER, CREAM, INK, draw_lookout, option_rect
 from cathunter.touch import RECT_PAUSE, RECT_RESTART, TouchController
 
@@ -309,7 +309,10 @@ class Game:
         self.hitstop_timer = 0.0
         self._in_gravity_field = False
         self.banner_timer = 2.4
-        self.sound.set_act(index // 3 + 1)
+        has_boss = self.level.requires_boss_clear and any(
+            r.alive and r.kind in ("rat_king", "rat_overlord") for r in self.level.rats
+        )
+        self.sound.set_act(BOSS_THEME if has_boss else (index // 3 + 1))
         self._snap_camera()
         if index > 0:
             self.cam_y = max(0.0, self.cam_y - 18.0)
@@ -425,9 +428,13 @@ class Game:
         if rat.kind == "rat_king":
             self.floating_texts.append(FloatingText(rat.x, rat.y - 8, f"{self.level.boss_name.upper()} DEFEATED!", COL_GOLD))
             self.sound.play("win")
+            if not any(r.alive and r.kind in ("rat_king", "rat_overlord") for r in self.level.rats):
+                self.sound.set_act(self.level_index // 3 + 1)
         elif rat.kind == "rat_overlord":
             self.floating_texts.append(FloatingText(rat.x - 10, rat.y - 10, "EMPEROR DEFEATED!", COL_GOLD))
             self.sound.play("win")
+            if not any(r.alive and r.kind in ("rat_king", "rat_overlord") for r in self.level.rats):
+                self.sound.set_act(self.level_index // 3 + 1)
 
     def _begin_level_transition(self, next_index: int) -> None:
         next_lvl = load_level(next_index)

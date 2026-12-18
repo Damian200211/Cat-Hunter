@@ -18,21 +18,36 @@ def voice(length, start, end=None, shape="sine", attack=.003, decay=1.6):
     if shape == "air":
         # Moving average of white noise, with a resonant band of grit
         z = rng.standard_normal(len(t))
-        n = max(1, int(RATE / start))
+        n = max(1, int(RATE / max(40, start)))
         y = np.convolve(z, np.ones(n) / np.sqrt(n), mode="same") * .42
     elif shape == "bell":
         y = np.sin(phase + 1.35 * np.exp(-10*t) * np.sin(phase * 2.01))
     elif shape == "reed":
         y = np.tanh(2.5 * np.sin(phase + .26 * np.sin(phase * 2)))
+    elif shape == "saw":
+        frac = (phase / TAU) % 1.0
+        y = np.tanh(1.6 * (2.0 * frac - 1.0)) * .72
+    elif shape == "square":
+        y = np.tanh(3.2 * np.sin(phase)) * .62
     elif shape == "pad":
         y = .5 * (np.sin(phase*.997) + np.sin(phase*1.003)) + .14*np.sin(2*phase)
+    elif shape == "eerie_pad":
+        # Slow detuned beating drone for unsettling boss atmosphere
+        y = (
+            .40 * np.sin(phase * .989)
+            + .40 * np.sin(phase * 1.011)
+            + .22 * np.sin(phase * 1.498)
+            + .16 * np.sin(phase * 2.005)
+        )
     elif shape == "pluck":
         y = np.sin(phase + .6*np.sin(phase) + .11*np.sin(phase*3))
     elif shape == "lead":
         y = np.sin(phase + .09*np.sin(TAU*5*t)) + .24*np.sin(phase*2) + .12*np.sin(phase*3)
+    elif shape == "glass":
+        y = np.sin(phase) + .45 * np.sin(phase * 2.756) * np.exp(-14 * t) + .2 * np.sin(phase * 5.1) * np.exp(-22 * t)
     else:
         y = np.sin(phase)
-    return y * np.minimum(t/attack, 1) * (1-x)**decay
+    return y * np.minimum(t/max(1e-4, attack), 1) * (1-x)**decay
 
 
 def effects():
@@ -43,8 +58,8 @@ def effects():
         data = voice(length, hz, end, shape, attack, decay)
         buf[i:i+len(data)] += amp * data
 
-    def air(at, length, hz, amp):
-        add(at, length, hz, amp=amp, shape="air", attack=.001)
+    def air(at, length, hz, amp, decay=1.6):
+        add(at, length, hz, amp=amp, shape="air", attack=.001, decay=decay)
 
     def save(name):
         last = np.flatnonzero(buf)[-1] + 1
@@ -54,89 +69,132 @@ def effects():
             wav.writeframes(data.tobytes())
         buf.fill(0)
 
-    def notes(name, sequence, spacing, ring, volume=.28):
+    def notes(name, sequence, spacing, ring, volume=.28, shape="bell", attack=.003, decay=1.5):
         for i, hz in enumerate(sequence):
-            add(i*spacing, ring, hz, amp=volume, shape="bell")
-            add(i*spacing+.028, ring, hz*2.002, amp=volume*.23)
+            add(i*spacing, ring, hz, amp=volume, shape=shape, attack=attack, decay=decay)
         save(name)
 
-    # Two feet, soft pads and a tiny claw tick. Larger drops get a sub and grit.
-    for name, strength in (("step", .12), ("land", .28), ("land_hard", .46)):
-        for t in (0, .026):
-            air(t, .047, 5400, strength*.8)
-            add(t, .089, 190, 76, strength, "pluck")
-        if name == "land_hard":
-            add(0, .23, 108, 38, .52)
-            air(.05, .22, 2300, .21)
-        save(name)
+    # 1. Soft dry paw tap vs muted landing thud vs heavy sub-boom impact
+    air(0, .032, 6800, .09, 2.2)
+    add(0, .042, 420, 140, .14, "pluck", .001, 2.4)
+    save("step")
 
-    for name, hz in (("jump", 293), ("walljump", 392)):
-        air(0, .085, 3900, .19)
-        add(0, .065, 154, 86, .24)
-        add(.009, .18, hz*.68, hz*2, .27, "pluck", .01)
-        add(.058, .16, hz*1.25, hz*2.5, .10)
-        save(name)
-    air(0, .24, 4400, .46)
-    add(0, .17, 740, 80, .22, "reed")
-    add(.018, .23, 230, 45, .39)
+    air(0, .05, 2900, .20, 2.0)
+    add(0, .082, 142, 58, .34, "sine", .002, 1.9)
+    add(.018, .058, 195, 76, .20, "pluck", .002, 2.0)
+    save("land")
+
+    add(0, .24, 96, 34, .58, "sine", .001, 1.8)
+    add(.01, .16, 190, 52, .38, "reed", .002, 2.0)
+    air(.02, .20, 1400, .30, 1.8)
+    save("land_hard")
+
+    # 2. Bouncy floor jump vs sharp brick claw wall-kick
+    air(0, .07, 4600, .16, 2.2)
+    add(0, .16, 220, 540, .34, "pluck", .005, 1.5)
+    add(.025, .14, 330, 680, .16, "sine", .008, 1.6)
+    save("jump")
+
+    air(0, .055, 7200, .28, 2.5)
+    add(0, .075, 360, 880, .30, "square", .002, 2.0)
+    add(.04, .11, 520, 1080, .22, "lead", .004, 1.8)
+    save("walljump")
+
+    # 3. Wind-slice dash vs jaw-snap bite vs meteor slam
+    air(0, .22, 3200, .48, 1.7)
+    add(0, .18, 780, 90, .28, "saw", .002, 1.9)
+    add(.015, .21, 220, 42, .40, "sine", .003, 1.7)
     save("dash")
-    air(0, .075, 3800, .29)
-    add(0, .08, 240, 480, .22, "pluck")
-    for t in (.056, .072):
-        air(t, .07, 11600, .55)
-        add(t, .102, 390, 72, .45, "pluck")
+
+    air(0, .048, 9800, .45, 2.8)
+    add(0, .062, 520, 110, .42, "saw", .001, 2.5)
+    add(.046, .068, 740, 180, .38, "square", .001, 2.3)
     save("bite")
-    air(0, .11, 6500, .47)
-    add(0, .19, 180, 54, .48)
-    add(.021, .062, 850, 1420, .24, "reed")
-    add(.073, .135, 1280, 290, .23, "reed")
-    save("rat_defeat")
-    add(0, .32, 260, 55, .39, "reed")
-    add(.013, .095, 450, 670, .33, "lead")
-    add(.092, .26, 652, 190, .32, "lead")
-    save("hurt")
-    air(0, .094, 3800, .25)
-    add(0, .112, 150, 640, .31, "bell")
-    add(.043, .16, 540, 178, .23)
-    save("spit")
-    for name, base in (("orb_bounce", 390), ("bounce", 215)):
-        add(0, .24, base, base*3.6, .32, "pluck")
-        add(.036, .24, base*.8, base*2, .16, "bell")
-        save(name)
-    for name, count in (("crumble", 7), ("break", 15)):
-        if name == "break":
-            air(0, .23, 7000, .6)
-            add(0, .27, 162, 48, .56)
-        for i in range(count):
-            t = .28*(i/count)**1.6
-            air(t, .08, rng.uniform(800, 7100), .27)
-            add(t, .065, rng.uniform(180, 550), 90, .16, "pluck")
-        save(name)
-    for hz in (110, 165, 221):
-        add(0, .74, hz, hz*4, .17, "pad", .13)
-    save("gravity")
-    for hz in (311, 392, 466):
-        add(0, .58, hz, hz*.97, .105, "reed", .04, .7)
-    save("train_warn")
-    for t in (0, .16):
-        add(t, .27, 128, 73, .35, "reed")
-        add(t, .23, 195, 110, .26, "reed")
-    save("boss_warn")
-    notes("switch", [392, 784], .045, .13)
-    notes("crystal", [740, 1109, 1480], .042, .32, .21)
-    notes("fish", [587, 740, 880, 1319], .065, .39)
-    notes("checkpoint", [294, 440, 587, 740], .074, .56)
-    notes("win", [294, 440, 587, 740, 659, 880, 1175], .098, .74)
-    air(0, .25, 2500, .42)
-    add(0, .21, 370, 48, .44, "pluck")
+
+    add(0, .09, 620, 130, .24, "saw", .002, 1.6)
+    add(.055, .24, 105, 32, .62, "sine", .001, 1.7)
+    air(.055, .22, 1650, .42, 1.8)
     save("slam")
-    air(0, .095, 5800, .36)
-    add(0, .115, 215, 62, .48)
-    add(.01, .066, 780, 990, .21, "reed")
+
+    # 4. Distinct rat hit vs dramatic KO defeat vs jarring player hurt
+    add(0, .10, 160, 70, .42, "sine", .001, 2.0)
+    add(.008, .085, 980, 1480, .30, "reed", .002, 1.8)
+    air(0, .065, 5800, .30, 2.2)
     save("rat_hit")
-    notes("death", [440, 370, 294, 147], .085, .38, .32)
-    notes("cursor", [660], 0, .085, .18)
-    notes("confirm", [440, 660, 880], .058, .26, .23)
+
+    add(0, .17, 180, 48, .48, "sine", .001, 1.8)
+    add(.018, .20, 1650, 260, .28, "saw", .002, 1.4)
+    air(.01, .11, 6800, .42, 2.0)
+    save("rat_defeat")
+
+    add(0, .26, 310, 105, .44, "square", .001, 1.6)
+    add(.012, .24, 620, 170, .34, "saw", .002, 1.5)
+    add(.03, .19, 290, 92, .28, "reed", .003, 1.7)
+    save("hurt")
+
+    # 5. Bubbly acid spit
+    add(0, .09, 260, 720, .30, "sine", .004, 1.5)
+    add(.045, .14, 720, 190, .28, "reed", .004, 1.6)
+    air(.01, .09, 2800, .22, 2.0)
+    save("spit")
+
+    # 6. Rubbery balloon boing vs crystalline cosmic orb spring
+    add(0, .28, 180, 520, .36, "sine", .004, 1.4)
+    add(.055, .22, 520, 340, .24, "sine", .006, 1.6)
+    add(.11, .18, 340, 660, .18, "pluck", .006, 1.8)
+    save("bounce")
+
+    add(0, .24, 520, 1240, .30, "glass", .002, 1.4)
+    add(.03, .22, 1040, 1560, .20, "bell", .004, 1.5)
+    save("orb_bounce")
+
+    # 7. Dry stone crumble rattle vs explosive shatter crash
+    for i in range(6):
+        t = .04 * i + rng.uniform(0, .012)
+        add(t, .055, rng.uniform(160, 340), 75, .24, "square", .001, 2.4)
+        air(t, .045, rng.uniform(1200, 3200), .18, 2.2)
+    save("crumble")
+
+    air(0, .26, 5500, .62, 1.6)
+    add(0, .28, 140, 38, .60, "sine", .001, 1.7)
+    for i in range(12):
+        t = .02 + .28 * (i / 12) ** 1.3
+        add(t, .06, rng.uniform(420, 1400), 180, .14, "glass", .001, 2.2)
+    save("break")
+
+    # 8. Eerie gravity warp swell, dual-tone railroad chime, dreadful boss horn
+    add(0, .72, 98, 420, .28, "eerie_pad", .10, 1.1)
+    add(0, .72, 148, 520, .18, "glass", .12, 1.2)
+    save("gravity")
+
+    for t, f in ((0.0, 587), (0.16, 440), (0.32, 587), (0.48, 440)):
+        add(t, .22, f, amp=.22, shape="glass", attack=.002, decay=1.8)
+        add(t, .18, f * 2.0, amp=.08, shape="bell", attack=.002, decay=2.0)
+    save("train_warn")
+
+    add(0, .58, 92, 82, .42, "saw", .04, .9)
+    add(0, .56, 130, 118, .34, "reed", .05, .95)
+    add(.03, .52, 136, 124, .28, "eerie_pad", .06, 1.0)
+    save("boss_warn")
+
+    # 9. Distinct mechanical switch, diamond crystal, fish treat, cozy checkpoint, heroic win, minor death, UI ticks
+    add(0, .065, 240, 90, .42, "square", .001, 2.2)
+    add(.06, .12, 880, 1320, .26, "pluck", .002, 1.8)
+    save("switch")
+
+    notes("crystal", [1046, 1319, 1568, 2093], .038, .28, .20, "glass", .002, 1.7)
+    notes("fish", [523, 659, 784, 1046], .062, .30, .28, "pluck", .002, 1.6)
+    for i, hz in enumerate([294, 370, 440, 587]):
+        add(i * .065, .62, hz, amp=.19, shape="pad", attack=.03, decay=1.2)
+        add(i * .065, .44, hz * 2.0, amp=.10, shape="bell", attack=.01, decay=1.6)
+    save("checkpoint")
+    notes("win", [294, 370, 440, 587, 659, 880, 1175], .092, .72, .24, "lead", .008, 1.3)
+    notes("death", [330, 262, 220, 147], .10, .38, .30, "saw", .005, 1.4)
+    add(0, .035, 820, 620, .22, "pluck", .001, 2.6)
+    save("cursor")
+    add(0, .065, 523, amp=.22, shape="square", attack=.002, decay=2.1)
+    add(.055, .14, 784, amp=.26, shape="pluck", attack=.002, decay=1.7)
+    save("confirm")
 
 
 # MIDI root, colour tones. Each phrase spans two bars, in eighth-note units.
@@ -144,6 +202,9 @@ CHORDS = {
     "D": (38, 4, 7, 14), "Bm": (35, 3, 7, 10), "G": (31, 4, 7, 11),
     "A": (33, 4, 7, 14), "Em": (40, 3, 7, 10), "F#m": (42, 3, 7, 10),
     "C": (36, 4, 7, 11), "Am": (33, 3, 7, 10), "F": (29, 4, 7, 11),
+    # Dark Phrygian / tritone boss harmonies
+    "Dm": (38, 3, 7, 10), "Eb": (39, 4, 7, 11), "Gm": (31, 3, 7, 10),
+    "Bb": (34, 4, 7, 11), "Edim": (40, 3, 6, 10), "A7": (33, 4, 7, 10),
 }
 # The falling third / rising fifth from the opening returns in orbit.
 SCORE = [
@@ -153,6 +214,8 @@ SCORE = [
     (128, "G A F#m Bm G A D D", [(0,71,3),(4,74,1),(5,78,2),(8,76,3),(12,73,1),(14,69,2)]),
     (142, "Bm A G F#m Em G A A", [(0,71,2),(2,74,2),(5,78,3),(8,81,2),(11,76,2),(14,73,2)]),
     (104, "D A Bm G Em Bm G A", [(0,78,3),(3,74,1),(4,81,4),(9,85,3),(12,83,2),(14,76,2)]),
+    # Boss Theme (index 6): intense, eerie Phrygian/tritone confrontation
+    (152, "Dm Eb Gm A7 Bb Edim Dm A7", [(0,74,2),(2,75,2),(5,74,1),(7,70,2),(9,76,3),(12,73,2),(14,74,2)]),
 ]
 
 
@@ -178,11 +241,40 @@ def music(act, bpm, progression, phrase):
     snare[:round(.12*RATE)] += .34*voice(.12, 195, 144)
     hat = np.diff(voice(.11, 24000, shape="air"))
     for bar in range(16):
+        is_boss = act == 6
         root, third, fifth, colour = CHORDS[progression.split()[bar % 8]]
         down = bar*4
         chord = [root+12+i for i in (0, third, fifth, colour)]
         for i, pitch in enumerate(chord):
-            note(down, 5.7, pitch, .095, "pad", (i-1.5)*.47, .25, .85)
+            pad_shape = "eerie_pad" if is_boss else "pad"
+            note(down, 5.7, pitch, .085 if is_boss else .095, pad_shape, (i-1.5)*.47, .22 if is_boss else .25, .85)
+        if is_boss:
+            # Relentless eerie sawtooth octave bass ostinato
+            for tick in range(8):
+                b_pitch = root + (12 if tick in (2, 6) else 0) + (1 if tick == 7 and bar % 2 else 0)
+                note(down + tick/2, .42, b_pitch, .17 if tick % 2 == 0 else .12, "saw", -.06, .004, 1.9)
+            # Pounding double-kick heartbeat & jittery metallic snare/hats
+            for b in (0, 0.5, 2, 2.5):
+                place(down+b, kick, .24)
+            for b in (1, 3):
+                place(down+b, snare, .165)
+            for tick in range(16):
+                place(down+tick/4, hat, .052 if tick % 4 == 2 else .022, .38 if tick % 2 else -.32)
+            # Eerie high glassy shimmer dripping in stereo delay
+            arp_b = [0, 2, 1, 3, 2, 0, 3, 1]
+            for tick in range(0, 8, 1 if bar >= 4 else 2):
+                pitch = chord[arp_b[tick]] + 24
+                pan = -.52 if tick % 2 else .52
+                note(down+tick/2, .85, pitch, .058, "glass", pan, .005, 1.4)
+                note(down+tick/2+.75, 1.1, pitch, .024, "sine", -pan, .01, 1.2)
+            # Threatening lead motif escalating in bars 8-15
+            if bar % 2 == 0 or bar >= 8:
+                for i, (on, pitch, dur) in enumerate(phrase):
+                    lead_p = pitch + (12 if bar >= 12 and i in (2, 4) else 0)
+                    start = down + on/2
+                    note(start, dur/2+.25, lead_p, .135, "saw" if bar >= 8 else "reed", -.08, .01, 1.0)
+                    note(start+.5, dur/2+.4, lead_p-1, .036, "glass", .58, .015, 1.1)
+            continue
         for b in ([0] if act == 0 else [0, 1.5, 2.75] if act in (2,4) else [0, 2.5]):
             note(down+b, 3.8 if act == 0 else 1.48, root+(12 if b == 1.5 else 0), .21, "pluck")
         if act or bar >= 8:
@@ -210,7 +302,7 @@ def music(act, bpm, progression, phrase):
                 for delay, level, pan in ((.75,.039,.58),(1.5,.018,-.64)):
                     note(start+delay, dur/2+.48, pitch, level, "sine", pan)
     master = np.tanh(mix*1.55)
-    master *= (.069 if act else .088) / np.sqrt(np.mean(master**2))
+    master *= (.088 if act in (0, 6) else .069) / np.sqrt(np.mean(master**2))
     subprocess.run(["ffmpeg","-loglevel","error","-y","-f","f32le","-ar",str(RATE),"-ac","2",
                     "-i","-","-b:a","96k",str(OUT / f"theme{act}.mp3")],
                    input=master.astype("<f4").tobytes(), check=True)
