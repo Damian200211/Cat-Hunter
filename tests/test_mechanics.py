@@ -509,7 +509,7 @@ class TestCatHunterMechanics(unittest.TestCase):
                 self.assertTrue(reachable, f"Level {idx + 1} target {ch} at ({tx},{ty}) unreachable!")
 
     def test_reduced_stamina_and_land_climb_dash_animations(self) -> None:
-        self.assertLessEqual(MAX_STAMINA, 70.0)
+        self.assertLessEqual(MAX_STAMINA, 35.0)
         floor = [pygame.Rect(0, 160, 200, 16)]
         wall = [pygame.Rect(100, 0, 16, 160)]
         solids = floor + wall

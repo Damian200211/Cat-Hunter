@@ -1328,7 +1328,7 @@ class Player:
             self.anim_time,
             squash_x=self.squash_x,
             squash_y=self.squash_y,
-            stamina_low=self.stamina < 20.0,
+            stamina_low=self.stamina < MAX_STAMINA * 0.3,
             invuln_blink=blink,
         )
         # Small Celeste-style stamina indicator bar when climbing or stamina < max
