@@ -993,6 +993,10 @@ class TestCatHunterMechanics(unittest.TestCase):
             lvl = load_level(idx)
             solids = list(lvl.solid_rects)
 
+            # Left shaft wall seals cleanly all the way to top row (cannot climb/dash over it)
+            top_tiles = {gx for gx, gy, ch in lvl.tiles if ch == "#" and gy in (0, 1, 2)}
+            self.assertIn(lw_col, top_tiles, f"Level {idx + 1} left shaft wall is not sealed to top")
+
             # Climbing only the right wall cannot reach the upper exit ledge
             cheesed = False
             p_right = Player((rw_col - 1) * 16 + 4, rw_top * 16 + 16)
