@@ -7,15 +7,15 @@ import asyncio
 import sys
 from pathlib import Path
 
-_ROOT_DIR = Path(__file__).resolve().parent
-_SRC_DIR = _ROOT_DIR / "src"
-if _SRC_DIR.is_dir():
-    src_str = str(_SRC_DIR)
-    if src_str not in sys.path:
-        sys.path.insert(0, src_str)
+import pygame
 
-import pygame  # noqa: E402
-from cathunter.game import Game  # noqa: E402
+try:
+    from cathunter.game import Game
+except ModuleNotFoundError:
+    _src_dir = Path(__file__).resolve().parent / "src"
+    if _src_dir.is_dir() and str(_src_dir) not in sys.path:
+        sys.path.insert(0, str(_src_dir))
+    from cathunter.game import Game
 
 
 async def main() -> None:

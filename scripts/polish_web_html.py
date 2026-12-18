@@ -48,7 +48,7 @@ LOADER_STYLE = """
 
         .ch-card {
             width: min(440px, 92vw);
-            background: rgba(15, 20, 34, 0.9);
+            background: rgba(15, 20, 34, 0.92);
             border: 2px solid #48d2ff;
             border-radius: 12px;
             padding: 24px 22px 20px;
@@ -96,25 +96,58 @@ LOADER_STYLE = """
         }
 
         .ch-bar-fill {
+            position: relative;
             height: 100%;
             width: 14%;
-            background: linear-gradient(90deg, #48d2ff 0%, #ffdc4e 100%);
+            background: linear-gradient(90deg, #48d2ff 0%, #ffdc4e 60%, #48d2ff 100%);
+            background-size: 200% 100%;
             border-radius: 999px;
             transition: width 0.25s ease;
-            animation: ch-pulse 1.5s ease-in-out infinite;
+            animation: ch-shimmer 1.4s linear infinite;
         }
 
-        @keyframes ch-pulse {
-            0%, 100% { filter: brightness(1); }
-            50% { filter: brightness(1.2); }
+        @keyframes ch-shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: 0% 0; }
         }
 
         .ch-status {
             font-size: 12px;
             color: #d8e4ff;
             min-height: 18px;
-            margin-bottom: 14px;
+            margin-bottom: 6px;
             word-break: break-word;
+        }
+
+        .ch-hint {
+            font-size: 11px;
+            color: #7c92c4;
+            min-height: 16px;
+            margin-bottom: 12px;
+        }
+
+        .ch-actions {
+            display: none;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 12px;
+        }
+
+        .ch-actions.visible {
+            display: flex;
+        }
+
+        .ch-btn {
+            background: #1a2442;
+            color: #eef2ff;
+            border: 1px solid #48d2ff;
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            text-decoration: none;
         }
 
         .ch-tips {
@@ -154,7 +187,12 @@ LOADER_MARKUP = """
             <div class="ch-bar-wrap">
                 <div class="ch-bar-fill" id="ch-bar-fill"></div>
             </div>
-            <div class="ch-status" id="ch-status">Initializing WebAssembly runtime...</div>
+            <div class="ch-status" id="ch-status">Downloading Python WebAssembly runtime...</div>
+            <div class="ch-hint" id="ch-hint">First load downloads ~21 MB (cached afterward)</div>
+            <div class="ch-actions" id="ch-actions">
+                <button class="ch-btn" type="button" onclick="window.location.reload()">Reload</button>
+                <a class="ch-btn" href="?-i">Debug Console</a>
+            </div>
             <div class="ch-tips">
                 <div><strong>Desktop:</strong> Arrows / WASD &bull; Space Jump &bull; X Dash &bull; Shift Climb</div>
                 <div><strong>Mobile:</strong> Tap anywhere to activate virtual D-pad &amp; buttons</div>
@@ -166,6 +204,8 @@ LOADER_MARKUP = """
     (() => {
         const loader = document.getElementById("cathunter-loader");
         const statusEl = document.getElementById("ch-status");
+        const hintEl = document.getElementById("ch-hint");
+        const actionsEl = document.getElementById("ch-actions");
         const barEl = document.getElementById("ch-bar-fill");
         const infobox = document.getElementById("infobox");
         const pgStatus = document.getElementById("status");
@@ -179,36 +219,65 @@ LOADER_MARKUP = """
             return;
         }
 
-        let syntheticPct = 14;
-        const tickTimer = setInterval(() => {
-            if (pgProgress && Number(pgProgress.max) > 0 && Number(pgProgress.value) > 0) {
-                const realPct = Math.round((Number(pgProgress.value) / Number(pgProgress.max)) * 100);
-                syntheticPct = Math.max(syntheticPct, Math.min(96, realPct));
-            } else if (syntheticPct < 88) {
-                syntheticPct += 2;
-            }
-            if (barEl) barEl.style.width = syntheticPct + "%";
+        let fatalError = "";
+        window.addEventListener("error", (e) => {
+            fatalError = (e && e.message) ? String(e.message) : "Runtime error";
+        });
+        window.addEventListener("unhandledrejection", (e) => {
+            const msg = e && e.reason ? (e.reason.message || String(e.reason)) : "Unhandled error";
+            fatalError = msg;
+        });
 
+        const startMs = Date.now();
+        let pct = 12;
+
+        const tickTimer = setInterval(() => {
+            const elapsedSec = Math.floor((Date.now() - startMs) / 1000);
             const boxHidden = infobox && infobox.style.display === "none";
             const canvasReady = canvas && canvas.width > 1 && canvas.height > 1;
-            const text = (infobox && infobox.innerText && infobox.innerText.trim())
-                || (pgStatus && pgStatus.innerText && pgStatus.innerText.trim())
-                || "";
 
-            if (text && statusEl && !boxHidden) {
-                statusEl.textContent = text;
+            if (pgProgress && Number(pgProgress.max) > 0 && Number(pgProgress.value) > 0) {
+                const realPct = Math.round((Number(pgProgress.value) / Number(pgProgress.max)) * 100);
+                pct = Math.max(pct, Math.min(94, realPct));
+            } else if (pct < 86) {
+                pct += 2;
+            } else if (boxHidden && pct < 96) {
+                pct += 1;
+            }
+            if (barEl) barEl.style.width = pct + "%";
+
+            const rawInfo = (infobox && infobox.innerText && infobox.innerText.trim()) || "";
+            const rawStatus = (pgStatus && pgStatus.innerText && pgStatus.innerText.trim()) || "";
+            if (statusEl) {
+                if (fatalError) {
+                    statusEl.textContent = "Error: " + fatalError;
+                    if (actionsEl) actionsEl.classList.add("visible");
+                } else if (boxHidden && !canvasReady) {
+                    statusEl.textContent = `Starting game engine... (${elapsedSec}s)`;
+                } else if (rawInfo && rawInfo !== "Loading, please wait ...") {
+                    statusEl.textContent = rawInfo;
+                } else if (rawStatus) {
+                    statusEl.textContent = rawStatus;
+                }
             }
 
-            if (boxHidden && canvasReady) {
+            if (hintEl && elapsedSec >= 12 && !canvasReady) {
+                hintEl.textContent = `Still working (${elapsedSec}s)... compiling WASM & pygame-ce`;
+            }
+            if (actionsEl && elapsedSec >= 25 && !canvasReady) {
+                actionsEl.classList.add("visible");
+            }
+
+            if (canvasReady && (boxHidden || window.python)) {
                 clearInterval(tickTimer);
                 if (barEl) barEl.style.width = "100%";
                 if (statusEl) statusEl.textContent = "Ready!";
                 requestAnimationFrame(() => {
                     loader.classList.add("fade-out");
-                    setTimeout(() => { loader.style.display = "none"; }, 380);
+                    setTimeout(() => { loader.style.display = "none"; }, 350);
                 });
             }
-        }, 120);
+        }, 150);
     })();
     </script>
 """
