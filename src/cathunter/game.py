@@ -40,6 +40,7 @@ from cathunter.renderer import (
     draw_level_tiles,
     draw_level_transition,
     draw_overlay,
+    draw_text_outlined,
     draw_text_pop,
     draw_title_ledge,
 )
@@ -95,8 +96,8 @@ class Game:
         self.sound.muted = self.settings.muted
         self.touch = TouchController()
 
-        self.font_sm = self._make_font(9)
-        self.font_md = self._make_font(13)
+        self.font_sm = self._make_font(10)
+        self.font_md = self._make_font(14)
         self.font_lg = self._make_font(22)
 
         self.state = "TITLE"  # TITLE | SETTINGS | PLAYING | PAUSED | LEVEL_TRANSITION | VICTORY
@@ -160,7 +161,13 @@ class Game:
 
     @staticmethod
     def _make_font(size: int) -> pygame.font.Font:
-        """Load built-in font in Emscripten WASM to avoid OS fontconfig stalls."""
+        """Load the bundled monospace TTF so desktop and browser text render identically."""
+        bundled = Path(__file__).resolve().parent / "assets" / "LiberationMono-Bold.ttf"
+        if bundled.is_file():
+            try:
+                return pygame.font.Font(str(bundled), size)
+            except Exception:
+                pass
         if sys.platform == "emscripten":
             scaled = max(12, round(size * 1.4))
             try:
@@ -645,7 +652,7 @@ class Game:
                 zt = (sleep_elapsed + i * 0.9) % 1.8
                 zx = int(round(cat_x + 4 + math.sin(zt * 3.0) * 3))
                 zy = int(round(cat_y - 4 - zt * 11.0))
-                self.canvas.blit(self.font_sm.render("z" if i == 0 else "Z", True, COL_DASH_READY), (zx, zy))
+                draw_text_outlined(self.canvas, "z" if i == 0 else "Z", self.font_sm, COL_DASH_READY, zx, zy, shadow_offset=1)
 
         panel_w, panel_h, panel_y = 376, 44, 113
         panel_x = (VIRTUAL_WIDTH - panel_w) // 2
@@ -698,7 +705,7 @@ class Game:
             text = f"> {label} <" if selected else label
             draw_text_pop(self.canvas, text, self.font_md, txt_col, cx, btn_y + (2 if btn_h <= 18 else 3), shadow_offset=1)
 
-        draw_text_pop(self.canvas, "UP/DOWN: Select   SPACE/ENTER: Confirm", self.font_sm, (175, 205, 235), cx, 250, shadow_offset=1)
+        draw_text_pop(self.canvas, "UP/DOWN: Select   SPACE/ENTER: Confirm", self.font_sm, (215, 232, 255), cx, 250, shadow_offset=1)
 
     def _draw_settings(self) -> None:
         self._draw_background(self.global_time * 10.0, 0.0)
@@ -733,17 +740,32 @@ class Game:
                 pygame.draw.rect(hl, COL_GOLD, (0, 0, panel_w - 20, row_h - 1), 1)
                 self.canvas.blit(hl, (panel_x + 10, ry))
 
-            lbl_surf = self.font_sm.render(("> " if selected else "  ") + label, True, COL_GOLD if selected else COL_UI_TEXT)
-            self.canvas.blit(lbl_surf, (panel_x + 16, ry + 2))
+            draw_text_outlined(
+                self.canvas,
+                ("> " if selected else "  ") + label,
+                self.font_sm,
+                COL_GOLD if selected else COL_UI_TEXT,
+                panel_x + 16,
+                ry + 2,
+                shadow_offset=1,
+            )
 
             if val:
                 is_listening = selected and self.settings_listening and idx < len(ACTION_LABELS)
                 badge_text = "PRESS ANY KEY..." if is_listening else f"[ {val} ]"
-                badge_col = COL_GOLD if is_listening else (COL_DASH_READY if selected else (195, 215, 240))
-                val_surf = self.font_sm.render(badge_text, True, badge_col)
-                self.canvas.blit(val_surf, (panel_x + panel_w - val_surf.get_width() - 18, ry + 2))
+                badge_col = COL_GOLD if is_listening else (COL_DASH_READY if selected else (210, 228, 250))
+                badge_w = self.font_sm.size(badge_text)[0]
+                draw_text_outlined(
+                    self.canvas,
+                    badge_text,
+                    self.font_sm,
+                    badge_col,
+                    panel_x + panel_w - badge_w - 18,
+                    ry + 2,
+                    shadow_offset=1,
+                )
 
-        draw_text_pop(self.canvas, "ENTER/TAP: Change   ESC: Cancel / Back", self.font_sm, (175, 205, 235), cx, panel_y + panel_h - 14, shadow_offset=1)
+        draw_text_pop(self.canvas, "ENTER/TAP: Change   ESC: Cancel / Back", self.font_sm, (215, 232, 255), cx, panel_y + panel_h - 15, shadow_offset=1)
 
     def render(self) -> None:
         if self.state == "TITLE":
@@ -784,7 +806,15 @@ class Game:
             for part in self.particles:
                 part.draw(self.canvas, cx, cy)
             for ft in self.floating_texts:
-                self.canvas.blit(self.font_sm.render(ft.text, True, ft.color), (int(round(ft.x - cx)), int(round(ft.y - cy))))
+                draw_text_outlined(
+                    self.canvas,
+                    ft.text,
+                    self.font_sm,
+                    ft.color,
+                    int(round(ft.x - cx)),
+                    int(round(ft.y - cy)),
+                    shadow_offset=1,
+                )
 
             draw_hud(self.canvas, self, NUM_LEVELS)
 

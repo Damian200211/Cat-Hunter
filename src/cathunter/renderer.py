@@ -26,6 +26,31 @@ from cathunter.constants import (
 from cathunter.sprites import draw_cat_food_bowl, draw_tuxedo_cat
 
 
+def draw_text_outlined(
+    canvas: pygame.Surface,
+    text: str,
+    font: pygame.font.Font,
+    color: tuple[int, int, int],
+    x: int,
+    y: int,
+    shadow_offset: int = 1,
+    center: bool = False,
+    outline_color: tuple[int, int, int] = (6, 8, 16),
+) -> int:
+    """Render crisp outlined text with drop shadow. Returns rendered width."""
+    main = font.render(text, True, color)
+    outline = font.render(text, True, outline_color)
+    draw_x = x - main.get_width() // 2 if center else x
+    offsets = {(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)}
+    if shadow_offset > 0:
+        offsets.add((shadow_offset, shadow_offset))
+        offsets.add((shadow_offset, shadow_offset + 1))
+    for ox, oy in offsets:
+        canvas.blit(outline, (draw_x + ox, y + oy))
+    canvas.blit(main, (draw_x, y))
+    return main.get_width()
+
+
 def draw_text_pop(
     canvas: pygame.Surface,
     text: str,
@@ -36,12 +61,7 @@ def draw_text_pop(
     shadow_offset: int = 2,
 ) -> None:
     """Render centered text with a dark outline and drop shadow."""
-    shadow = font.render(text, True, (6, 8, 16))
-    main = font.render(text, True, color)
-    x = cx - main.get_width() // 2
-    for ox, oy in ((shadow_offset, shadow_offset), (-1, 0), (1, 0), (0, -1), (0, 1)):
-        canvas.blit(shadow, (x + ox, y + oy))
-    canvas.blit(main, (x, y))
+    draw_text_outlined(canvas, text, font, color, cx, y, shadow_offset=shadow_offset, center=True)
 
 
 def _draw_sewer_bg(
@@ -337,11 +357,12 @@ def draw_level_tiles(
         sx = int(round(hx - cam_x))
         sy = int(round(hy - cam_y))
         if -260 < sx < VIRTUAL_WIDTH + 40:
-            surf = font_sm.render(text, True, (220, 235, 255))
-            bg = pygame.Surface((surf.get_width() + 6, surf.get_height() + 4), pygame.SRCALPHA)
-            bg.fill((10, 12, 22, 175))
-            canvas.blit(bg, (sx - 3, sy - 2))
-            canvas.blit(surf, (sx, sy))
+            tw, th = font_sm.size(text)
+            bg = pygame.Surface((tw + 10, th + 6), pygame.SRCALPHA)
+            bg.fill((8, 11, 22, 220))
+            pygame.draw.rect(bg, (85, 175, 220, 210), (0, 0, tw + 10, th + 6), 1)
+            canvas.blit(bg, (sx - 5, sy - 3))
+            draw_text_outlined(canvas, text, font_sm, (245, 250, 255), sx, sy, shadow_offset=1)
 
     for i, cp in enumerate(level.checkpoints):
         draw_cat_food_bowl(canvas, cp.x - cam_x, cp.y - cam_y, i in activated_checkpoints, global_time)
@@ -410,44 +431,46 @@ def draw_hud(
 
     dash_col = COL_DASH_READY if game.player.has_dash else COL_DASH_EMPTY
     pygame.draw.rect(canvas, dash_col, (52, 6, 8, 8))
-    canvas.blit(game.font_sm.render("DASH", True, dash_col), (63, 5))
-    canvas.blit(game.font_sm.render(game.level.name, True, (195, 210, 235)), (104, 5))
+    draw_text_outlined(canvas, "DASH", game.font_sm, dash_col, 63, 4, shadow_offset=1)
+
+    stage_label = game.level.name
+    if game.touch.should_show(game.settings.touch_mode) and game.font_sm.size(stage_label)[0] > 104:
+        stage_label = stage_label.split(":")[0].strip()
+        while len(stage_label) > 4 and game.font_sm.size(stage_label)[0] > 104:
+            stage_label = stage_label[:-4].rstrip() + "..."
+    draw_text_outlined(canvas, stage_label, game.font_sm, (235, 245, 255), 102, 4, shadow_offset=1)
 
     mins = int(game.run_time // 60)
     secs = game.run_time % 60
-    stats_str = f"FISH:{len(game.collected_fish_ids)}/{total_levels}  RATS:{game.rats_hunted}  {mins:02d}:{secs:04.1f}"
-    stats_surf = game.font_sm.render(stats_str, True, COL_UI_TEXT)
-    canvas.blit(stats_surf, (VIRTUAL_WIDTH - stats_surf.get_width() - 8, 5))
+    stats_str = f"FISH:{len(game.collected_fish_ids)}/{total_levels} RATS:{game.rats_hunted} {mins:02d}:{secs:04.1f}"
+    stats_w = game.font_sm.size(stats_str)[0]
+    draw_text_outlined(canvas, stats_str, game.font_sm, (250, 252, 255), VIRTUAL_WIDTH - stats_w - 8, 4, shadow_offset=1)
 
     if game.banner_timer > 0.0 and game.state == "PLAYING":
-        alpha = min(230, int(255 * min(1.0, game.banner_timer * 1.4)))
-        banner = pygame.Surface((330, 44), pygame.SRCALPHA)
-        banner.fill((10, 12, 24, alpha))
-        pygame.draw.rect(banner, (*COL_DASH_READY, alpha), (0, 0, 330, 44), 1)
-        elev = game.font_sm.render(game.level.elevation_label, True, COL_GOLD)
-        t1 = game.font_md.render(game.level.name, True, COL_UI_TEXT)
-        t2 = game.font_sm.render(game.level.subtitle, True, (180, 215, 235))
-        banner.blit(elev, ((330 - elev.get_width()) // 2, 3))
-        banner.blit(t1, ((330 - t1.get_width()) // 2, 14))
-        banner.blit(t2, ((330 - t2.get_width()) // 2, 30))
-        canvas.blit(banner, ((VIRTUAL_WIDTH - 330) // 2, 26))
+        alpha = min(235, int(255 * min(1.0, game.banner_timer * 1.4)))
+        banner = pygame.Surface((336, 48), pygame.SRCALPHA)
+        banner.fill((8, 11, 24, alpha))
+        pygame.draw.rect(banner, (*COL_DASH_READY, alpha), (0, 0, 336, 48), 2)
+        draw_text_pop(banner, game.level.elevation_label, game.font_sm, COL_GOLD, 168, 3, shadow_offset=1)
+        draw_text_pop(banner, game.level.name, game.font_md, (255, 255, 255), 168, 15, shadow_offset=2)
+        draw_text_pop(banner, game.level.subtitle, game.font_sm, (205, 232, 255), 168, 33, shadow_offset=1)
+        canvas.blit(banner, ((VIRTUAL_WIDTH - 336) // 2, 25))
 
     boss = next((r for r in game.level.rats if r.alive and r.kind in ("rat_king", "rat_overlord")), None)
     if boss is not None and game.state == "PLAYING":
         bw = 220
         bx = (VIRTUAL_WIDTH - bw) // 2
-        by = VIRTUAL_HEIGHT - 24
-        bar_bg = pygame.Surface((bw + 16, 22), pygame.SRCALPHA)
-        bar_bg.fill((8, 10, 20, 205))
-        pygame.draw.rect(bar_bg, COL_RAT_SPINE, (0, 0, bw + 16, 22), 1)
+        by = VIRTUAL_HEIGHT - 25
+        bar_bg = pygame.Surface((bw + 16, 23), pygame.SRCALPHA)
+        bar_bg.fill((8, 10, 20, 215))
+        pygame.draw.rect(bar_bg, COL_RAT_SPINE, (0, 0, bw + 16, 23), 1)
         canvas.blit(bar_bg, (bx - 8, by - 4))
         b_title = "COSMIC RAT OVERLORD" if boss.kind == "rat_overlord" else "MUTANT RAT KING"
-        lbl = game.font_sm.render(b_title, True, COL_GOLD)
-        canvas.blit(lbl, (bx + (bw - lbl.get_width()) // 2, by - 2))
-        pygame.draw.rect(canvas, (36, 24, 46), (bx, by + 9, bw, 5))
+        draw_text_pop(canvas, b_title, game.font_sm, COL_GOLD, bx + bw // 2, by - 3, shadow_offset=1)
+        pygame.draw.rect(canvas, (36, 24, 46), (bx, by + 10, bw, 5))
         fill = max(2, int(round(bw * (boss.hp / boss.max_hp))))
         bcol = COL_RAT_PLASMA if boss.kind == "rat_overlord" else COL_RAT_SPINE
-        pygame.draw.rect(canvas, bcol, (bx, by + 9, fill, 5))
+        pygame.draw.rect(canvas, bcol, (bx, by + 10, fill, 5))
 
 
 def draw_level_transition(canvas: pygame.Surface, game, total_levels: int) -> None:
@@ -475,26 +498,30 @@ def draw_level_transition(canvas: pygame.Surface, game, total_levels: int) -> No
 
         draw_tuxedo_cat(canvas, 62, 148 - int(progress * 32), 1, True, "jump", game.global_time)
 
-        card = pygame.Surface((316, 76), pygame.SRCALPHA)
-        card.fill((12, 16, 32, 238))
-        pygame.draw.rect(card, COL_GOLD, (0, 0, 316, 76), 1)
-        climb_lbl = game.font_sm.render(
+        card = pygame.Surface((324, 80), pygame.SRCALPHA)
+        card.fill((10, 14, 30, 240))
+        pygame.draw.rect(card, COL_GOLD, (0, 0, 324, 80), 2)
+        draw_text_pop(
+            card,
             f"ASCENDING...  STAGE {game.next_level_index + 1} / {total_levels}",
-            True,
+            game.font_sm,
             COL_DASH_READY,
+            162,
+            7,
+            shadow_offset=1,
         )
-        elev_lbl = game.font_sm.render(
+        draw_text_pop(
+            card,
             f"{game.transition_prev_elev}  ->  {game.transition_next_elev}",
-            True,
+            game.font_sm,
             COL_GOLD,
+            162,
+            22,
+            shadow_offset=1,
         )
-        biome_lbl = game.font_sm.render(game.transition_next_biome, True, (185, 225, 255))
-        name_lbl = game.font_md.render(game.transition_next_name, True, COL_UI_TEXT)
-        card.blit(climb_lbl, ((316 - climb_lbl.get_width()) // 2, 7))
-        card.blit(elev_lbl, ((316 - elev_lbl.get_width()) // 2, 21))
-        card.blit(biome_lbl, ((316 - biome_lbl.get_width()) // 2, 36))
-        card.blit(name_lbl, ((316 - name_lbl.get_width()) // 2, 51))
-        canvas.blit(card, ((VIRTUAL_WIDTH - 316) // 2 + 12, (VIRTUAL_HEIGHT - 76) // 2))
+        draw_text_pop(card, game.transition_next_biome, game.font_sm, (195, 232, 255), 162, 37, shadow_offset=1)
+        draw_text_pop(card, game.transition_next_name, game.font_md, (255, 255, 255), 162, 53, shadow_offset=2)
+        canvas.blit(card, ((VIRTUAL_WIDTH - 324) // 2 + 12, (VIRTUAL_HEIGHT - 80) // 2))
 
 
 def draw_overlay(
@@ -506,10 +533,9 @@ def draw_overlay(
 ) -> None:
     """Draw a dimmed modal overlay for Pause and Victory screens."""
     dim = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT), pygame.SRCALPHA)
-    dim.fill((8, 10, 18, 195))
+    dim.fill((8, 10, 18, 200))
     canvas.blit(dim, (0, 0))
-    h_surf = font_lg.render(heading, True, COL_GOLD)
-    canvas.blit(h_surf, ((VIRTUAL_WIDTH - h_surf.get_width()) // 2, 54))
+    cx = VIRTUAL_WIDTH // 2
+    draw_text_pop(canvas, heading, font_lg, COL_GOLD, cx, 52, shadow_offset=2)
     for i, (txt, col) in enumerate(lines):
-        surf = font_md.render(txt, True, col)
-        canvas.blit(surf, ((VIRTUAL_WIDTH - surf.get_width()) // 2, 96 + i * 20))
+        draw_text_pop(canvas, txt, font_md, col, cx, 96 + i * 20, shadow_offset=1)

@@ -155,14 +155,20 @@ class TouchController:
             fill_a = 175 if active else 105
             pygame.draw.circle(overlay, (14, 18, 34, fill_a), (bx, by), br)
             pygame.draw.circle(overlay, (*accent, 215 if active else 160), (bx, by), br, 2)
+            lbl_sh = font_sm.render(label, True, (6, 8, 16))
             lbl = font_sm.render(label, True, COL_UI_TEXT if active else accent)
-            overlay.blit(lbl, (bx - lbl.get_width() // 2, by - lbl.get_height() // 2))
+            lx, ly = bx - lbl.get_width() // 2, by - lbl.get_height() // 2
+            overlay.blit(lbl_sh, (lx + 1, ly + 1))
+            overlay.blit(lbl, (lx, ly))
 
         # Top-bar Pause & Restart quick-tap pills
         for rect, txt in ((RECT_PAUSE, "||"), (RECT_RESTART, "R")):
-            pygame.draw.rect(overlay, (18, 24, 44, 170), rect)
-            pygame.draw.rect(overlay, (*COL_DASH_READY, 170), rect, 1)
+            pygame.draw.rect(overlay, (14, 18, 36, 195), rect)
+            pygame.draw.rect(overlay, (*COL_DASH_READY, 200), rect, 1)
+            t_sh = font_sm.render(txt, True, (6, 8, 16))
             t = font_sm.render(txt, True, COL_UI_TEXT)
-            overlay.blit(t, (rect.centerx - t.get_width() // 2, rect.centery - t.get_height() // 2))
+            tx, ty = rect.centerx - t.get_width() // 2, rect.centery - t.get_height() // 2
+            overlay.blit(t_sh, (tx + 1, ty + 1))
+            overlay.blit(t, (tx, ty))
 
         canvas.blit(overlay, (0, 0))
