@@ -21,7 +21,6 @@ DPAD_ZONE_MIN_Y = 24.0
 DPAD_DEADZONE_X = 8.0
 DPAD_DEADZONE_Y = 10.0
 DPAD_KNOB_TRAVEL = 34.0
-DPAD_MAX_LEASH = 34.0
 DPAD_HOLD_HIDE_DELAY = 1.2
 DPAD_FADE_OUT_SPEED = 2.8
 DPAD_FADE_IN_SPEED = 5.0
@@ -163,15 +162,6 @@ class TouchController:
                 cx, cy = self.dpad_anchor
                 dx, dy = px - cx, py - cy
                 dist = math.hypot(dx, dy)
-                if dist > DPAD_MAX_LEASH and dist > 1e-3:
-                    # Motion-track: pull the floating anchor behind the thumb so movement never cuts out
-                    ux, uy = dx / dist, dy / dist
-                    cx = max(0.0, min(float(VIRTUAL_WIDTH), px - ux * DPAD_MAX_LEASH))
-                    cy = max(DPAD_ZONE_MIN_Y, min(float(VIRTUAL_HEIGHT), py - uy * DPAD_MAX_LEASH))
-                    self.dpad_anchor = (cx, cy)
-                    dx, dy = px - cx, py - cy
-                    dist = math.hypot(dx, dy)
-
                 if dx < -DPAD_DEADZONE_X:
                     self.move_x = -1
                 elif dx > DPAD_DEADZONE_X:
