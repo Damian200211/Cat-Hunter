@@ -554,13 +554,25 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertTrue(tc.should_show("on"))
         self.assertFalse(tc.should_show("off"))
 
-        # Multi-touch: hold right+up on D-pad (finger 1) and Jump (finger 2) + Dash (finger 3)
+        # Multi-touch: spawn floating D-pad anywhere on left side (finger 1), drag right+up, hold Jump (2) + Dash (3)
+        anchor_x, anchor_y = 80.0, 190.0
         tc.handle_event(
             pygame.event.Event(
                 pygame.FINGERDOWN,
                 finger_id=1,
-                x=(DPAD_CENTER[0] + 24) / VIRTUAL_WIDTH,
-                y=(DPAD_CENTER[1] - 20) / VIRTUAL_HEIGHT,
+                x=anchor_x / VIRTUAL_WIDTH,
+                y=anchor_y / VIRTUAL_HEIGHT,
+            ),
+            screen,
+        )
+        self.assertEqual(tc.dpad_anchor, (anchor_x, anchor_y))
+        self.assertEqual((tc.move_x, tc.move_y), (0, 0))
+        tc.handle_event(
+            pygame.event.Event(
+                pygame.FINGERMOTION,
+                finger_id=1,
+                x=(anchor_x + 24) / VIRTUAL_WIDTH,
+                y=(anchor_y - 20) / VIRTUAL_HEIGHT,
             ),
             screen,
         )
@@ -605,16 +617,26 @@ class TestCatHunterMechanics(unittest.TestCase):
         for fid in (1, 2, 3):
             tc.handle_event(pygame.event.Event(pygame.FINGERUP, finger_id=fid), screen)
         self.assertEqual((tc.move_x, tc.move_y), (0, 0))
+        self.assertIsNone(tc.dpad_anchor)
         self.assertFalse(tc.dash_held)
         self.assertFalse(tc.grab_held)
 
-        # Verify D-pad auto-fades out while held, keeps movement active, and reappears on release
+        # Verify floating D-pad spawns at bottom-left, auto-fades out while held, keeps movement active, and reappears on release
         tc.handle_event(
             pygame.event.Event(
                 pygame.FINGERDOWN,
                 finger_id=4,
-                x=(DPAD_CENTER[0] + 30) / VIRTUAL_WIDTH,
-                y=DPAD_CENTER[1] / VIRTUAL_HEIGHT,
+                x=40.0 / VIRTUAL_WIDTH,
+                y=230.0 / VIRTUAL_HEIGHT,
+            ),
+            screen,
+        )
+        tc.handle_event(
+            pygame.event.Event(
+                pygame.FINGERMOTION,
+                finger_id=4,
+                x=68.0 / VIRTUAL_WIDTH,
+                y=230.0 / VIRTUAL_HEIGHT,
             ),
             screen,
         )
@@ -626,17 +648,27 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertEqual(tc.move_x, 1)
         tc.handle_event(pygame.event.Event(pygame.FINGERUP, finger_id=4), screen)
         self.assertEqual(tc.move_x, 0)
+        self.assertIsNone(tc.dpad_anchor)
         for _ in range(30):
             tc.update(1 / 60)
         self.assertEqual(tc.dpad_visibility, 1.0)
 
-        # Left-half corners (e.g. far bottom-left) also activate the movement pad
+        # Spawning at far top-left below HUD also works cleanly
         tc.handle_event(
             pygame.event.Event(
                 pygame.FINGERDOWN,
                 finger_id=5,
+                x=30.0 / VIRTUAL_WIDTH,
+                y=50.0 / VIRTUAL_HEIGHT,
+            ),
+            screen,
+        )
+        tc.handle_event(
+            pygame.event.Event(
+                pygame.FINGERMOTION,
+                finger_id=5,
                 x=10.0 / VIRTUAL_WIDTH,
-                y=262.0 / VIRTUAL_HEIGHT,
+                y=72.0 / VIRTUAL_HEIGHT,
             ),
             screen,
         )

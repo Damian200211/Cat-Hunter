@@ -14,11 +14,12 @@ from cathunter.constants import (
 )
 
 
-DPAD_CENTER = (118, 148)
-DPAD_RADIUS = 114
-DPAD_HIT_RADIUS = 136
+DPAD_CENTER = (114, 152)
+DPAD_RADIUS = 90
 DPAD_ZONE_MAX_X = 236.0
 DPAD_ZONE_MIN_Y = 24.0
+DPAD_DEADZONE_X = 12.0
+DPAD_DEADZONE_Y = 14.0
 DPAD_HOLD_HIDE_DELAY = 1.2
 DPAD_FADE_OUT_SPEED = 2.8
 DPAD_FADE_IN_SPEED = 5.0
@@ -37,6 +38,7 @@ class TouchController:
     def __init__(self) -> None:
         self.active_fingers: dict[int, tuple[float, float]] = {}
         self.dpad_finger_id: int | None = None
+        self.dpad_anchor: tuple[float, float] | None = None
         self.touch_seen: bool = False
         self.dpad_knob: tuple[float, float] | None = None
         self.move_x: int = 0
@@ -69,7 +71,7 @@ class TouchController:
             fid = int(event.finger_id)
             self.active_fingers[fid] = pos
             if self.dpad_finger_id is None and self._in_dpad_zone(pos):
-                self.dpad_finger_id = fid
+                self._start_dpad(fid, pos)
             self._recompute_controls()
             return True, pos
 
@@ -85,7 +87,7 @@ class TouchController:
             fid = int(event.finger_id)
             self.active_fingers.pop(fid, None)
             if self.dpad_finger_id == fid:
-                self.dpad_finger_id = None
+                self._stop_dpad()
             self._recompute_controls()
             return False, None
 
@@ -97,7 +99,7 @@ class TouchController:
                 )
                 self.active_fingers[-1] = pos
                 if self.dpad_finger_id is None and self._in_dpad_zone(pos):
-                    self.dpad_finger_id = -1
+                    self._start_dpad(-1, pos)
                 self._recompute_controls()
                 return True, pos
 
@@ -105,7 +107,7 @@ class TouchController:
             if not getattr(event, "touch", False):
                 self.active_fingers.pop(-1, None)
                 if self.dpad_finger_id == -1:
-                    self.dpad_finger_id = None
+                    self._stop_dpad()
                 self._recompute_controls()
                 return False, None
 
@@ -116,16 +118,26 @@ class TouchController:
         px, py = pos
         return px <= DPAD_ZONE_MAX_X and py >= DPAD_ZONE_MIN_Y
 
+    def _start_dpad(self, fid: int, pos: tuple[float, float]) -> None:
+        self.dpad_finger_id = fid
+        self.dpad_anchor = pos
+        self.dpad_hold_time = 0.0
+        self.dpad_visibility = 1.0
+
+    def _stop_dpad(self) -> None:
+        self.dpad_finger_id = None
+        self.dpad_anchor = None
+        self.dpad_hold_time = 0.0
+
     def clear(self) -> None:
         self.active_fingers.clear()
-        self.dpad_finger_id = None
-        self.dpad_hold_time = 0.0
+        self._stop_dpad()
         self.dpad_visibility = 1.0
         self._recompute_controls()
 
     def update(self, dt: float) -> None:
         """Fade the movement pad out after sustained hold, and bring it back on release."""
-        if self.dpad_knob is not None:
+        if self.dpad_finger_id is not None:
             self.dpad_hold_time += dt
             if self.dpad_hold_time >= DPAD_HOLD_HIDE_DELAY:
                 self.dpad_visibility = max(0.0, self.dpad_visibility - DPAD_FADE_OUT_SPEED * dt)
@@ -141,23 +153,23 @@ class TouchController:
         self.grab_held = False
         self.dpad_knob = None
 
-        cx, cy = DPAD_CENTER
         if self.dpad_finger_id is not None and self.dpad_finger_id not in self.active_fingers:
-            self.dpad_finger_id = None
+            self._stop_dpad()
 
         for fid, (px, py) in self.active_fingers.items():
-            if fid == self.dpad_finger_id or (self.dpad_finger_id is None and self._in_dpad_zone((px, py))):
+            if fid == self.dpad_finger_id and self.dpad_anchor is not None:
+                cx, cy = self.dpad_anchor
                 dx, dy = px - cx, py - cy
                 dist = math.hypot(dx, dy)
-                if dx < -16.0:
+                if dx < -DPAD_DEADZONE_X:
                     self.move_x = -1
-                elif dx > 16.0:
+                elif dx > DPAD_DEADZONE_X:
                     self.move_x = 1
-                if dy < -18.0:
+                if dy < -DPAD_DEADZONE_Y:
                     self.move_y = -1
-                elif dy > 18.0:
+                elif dy > DPAD_DEADZONE_Y:
                     self.move_y = 1
-                scale = min(1.0, 64.0 / dist) if dist > 1e-3 else 0.0
+                scale = min(1.0, 50.0 / dist) if dist > 1e-3 else 0.0
                 self.dpad_knob = (cx + dx * scale, cy + dy * scale)
                 continue
 
@@ -172,21 +184,22 @@ class TouchController:
         """Render translucent D-pad, Jump/Dash/Climb buttons, and quick Pause/Restart pills."""
         overlay = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT), pygame.SRCALPHA)
 
-        # Virtual 8-way D-Pad (auto-fades while held, reappears when released)
+        # Virtual floating 8-way D-Pad (spawns at thumb, auto-fades while held, reappears on release)
         vis = max(0.0, min(1.0, self.dpad_visibility))
         if vis > 0.01:
-            cx, cy = DPAD_CENTER
+            anchor = self.dpad_anchor if self.dpad_anchor is not None else DPAD_CENTER
+            cx, cy = int(round(anchor[0])), int(round(anchor[1]))
             pygame.draw.circle(overlay, (14, 18, 34, int(round(115 * vis))), (cx, cy), DPAD_RADIUS)
             pygame.draw.circle(overlay, (150, 190, 235, int(round(165 * vis))), (cx, cy), DPAD_RADIUS, 2)
-            for ox, oy in ((-66, 0), (66, 0), (0, -66), (0, 66)):
-                pygame.draw.circle(overlay, (190, 215, 245, int(round(115 * vis))), (cx + ox, cy + oy), 10)
+            for ox, oy in ((-52, 0), (52, 0), (0, -52), (0, 52)):
+                pygame.draw.circle(overlay, (190, 215, 245, int(round(115 * vis))), (cx + ox, cy + oy), 8)
             knob_pos = (
                 (int(round(self.dpad_knob[0])), int(round(self.dpad_knob[1])))
                 if self.dpad_knob is not None
                 else (cx, cy)
             )
             knob_base = (*COL_DASH_READY, int(round(195 * vis))) if self.dpad_knob is not None else (210, 225, 245, int(round(135 * vis)))
-            pygame.draw.circle(overlay, knob_base, knob_pos, 32)
+            pygame.draw.circle(overlay, knob_base, knob_pos, 26)
 
         # Action Buttons: JUMP, DASH, CLIMB
         buttons = [
