@@ -7,6 +7,8 @@
 ![Tests](https://img.shields.io/badge/Tests-15%20Passing-brightgreen)
 ![License](https://img.shields.io/badge/License-MIT-blue)
 
+![CatHunter Gameplay Demo](assets/demo.gif)
+
 ---
 
 ## Story
