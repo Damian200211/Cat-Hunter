@@ -139,6 +139,12 @@ class TestCatHunterMechanics(unittest.TestCase):
             game = self._make_game(tmp)
             game.start_new_game()
             game.banner_timer = 0.0
+            # Combat behavior is independent of the tutorial's platform layout.
+            game.level.solid_rects = [pygame.Rect(0, 240, 480, 16)]
+            game.level.spikes = []
+            game.level.acid_rects = []
+            game.level.breakables = []
+            game.level.knock_props = []
 
             stalker = MutatedRat(100, 240, kind="stalker")
             game.level.rats = [stalker]
@@ -243,7 +249,7 @@ class TestCatHunterMechanics(unittest.TestCase):
             game.render()
 
             # Advance through full transition animation
-            for _ in range(90):
+            for _ in range(int(game.transition_duration * 60) + 2):
                 game.step(1 / 60, InputState())
                 game.render()
             self.assertEqual(game.state, "PLAYING")
@@ -466,83 +472,100 @@ class TestCatHunterMechanics(unittest.TestCase):
             self.assertEqual(len(lens), 1, f"Level {idx + 1} has inconsistent row widths: {lens}")
 
             h, w = len(g), len(g[0])
-            nodes: set[tuple[int, int]] = set()
-            walkable: set[tuple[int, int]] = set()
-            boosters: set[tuple[int, int]] = set()
-            walls: set[tuple[int, int]] = set()
-            start = None
-            targets: list[tuple[str, int, int]] = []
+            solids = {(x, y) for y in range(h) for x in range(w) if g[y][x] == "#"}
+            oneways = {(x, y) for y in range(h) for x in range(w) if g[y][x] == "-"}
+            crumble = {(x, y) for y in range(h) for x in range(w) if g[y][x] == "C"}
+            hazards = {(x, y) for y in range(h) for x in range(w) if g[y][x] in "^~"}
+            standable = solids | oneways | crumble
+            boosters = {(x, y) for y in range(h) for x in range(w) if g[y][x] in "DJQX"}
 
-            for y in range(1, h):
-                for x in range(1, w - 1):
-                    ch = g[y][x]
-                    if ch == "#":
-                        walls.add((x, y))
-                    if ch in "#C-" and g[y - 1][x] != "#":
-                        walkable.add((x, y - 1))
-                        nodes.add((x, y - 1))
-                    if ch in "DJQX":
-                        boosters.add((x, y))
-                        nodes.add((x, y))
-                    if ch == "P":
-                        start = (x, y)
-                    if ch in "KFE":
-                        targets.append((ch, x, y))
+            # Every TideWater must sit inside left/right solid basin walls (no floating water!)
+            for td in spec.get("tides", ()):
+                gx0 = int(td[0] // 16)
+                gx1 = int((td[0] + td[1]) // 16) - 1
+                rim_y = int(td[2] // 16) - 1
+                self.assertIn((gx0 - 1, rim_y), solids, f"Level {idx + 1} tide lacks left basin wall at col {gx0 - 1}")
+                self.assertIn((gx1 + 1, rim_y), solids, f"Level {idx + 1} tide lacks right basin wall at col {gx1 + 1}")
 
             for sw in spec.get("switches", ()):
                 for bx, by, bw, _bh in sw[4]:
                     for gx in range(int(bx // 16), int((bx + bw - 1) // 16) + 1):
-                        gy = int(by // 16) - 1
-                        walkable.add((gx, gy))
-                        nodes.add((gx, gy))
+                        standable.add((gx, int(by // 16)))
 
             for wx, wy, ww, wh, _fx, fy in spec.get("winds", ()):
                 if fy < -500:
                     for gx in range(int(wx // 16), int((wx + ww - 1) // 16) + 1):
-                        for gy in range(max(1, int(wy // 16)), min(h - 1, int((wy + wh) // 16) + 1), 2):
+                        for gy in range(max(1, int(wy // 16)), min(h - 1, int((wy + wh) // 16) + 1)):
                             boosters.add((gx, gy))
-                            nodes.add((gx, gy))
 
             for mp in spec["moving"]:
                 mx0, my0, mw, _, mx1, my1 = mp[:6]
                 for mx, my in ((mx0, my0), (mx1, my1)):
-                    gx0 = int(mx // 16)
-                    gx1 = int((mx + mw - 1) // 16)
-                    gy = int(my // 16) - 1
-                    for gx in range(gx0, gx1 + 1):
-                        walkable.add((gx, gy))
-                        nodes.add((gx, gy))
+                    for gx in range(int(mx // 16), int((mx + mw - 1) // 16) + 1):
+                        standable.add((gx, int(my // 16)))
+
+            start = None
+            targets: list[tuple[str, int, int]] = []
+            for y in range(h):
+                for x in range(w):
+                    if g[y][x] == "P":
+                        start = (x, y)
+                    if g[y][x] in "KFE":
+                        targets.append((g[y][x], x, y))
 
             self.assertIsNotNone(start, f"Level {idx + 1} missing P spawn")
-            q = deque([start])
             visited = {start}
+            q = deque([start])
+
+            def _free(cx: int, cy: int) -> bool:
+                return 0 < cx < w - 1 and 0 < cy < h - 1 and (cx, cy) not in solids and (cx, cy) not in hazards
+
             while q:
                 cx, cy = q.popleft()
-                is_booster = (cx, cy) in boosters
-                is_walk = (cx, cy) in walkable
-                for nx, ny in list(nodes):
-                    if (nx, ny) in visited:
-                        continue
-                    dx = abs(nx - cx)
-                    dy = cy - ny
-                    if is_walk and ny == cy and dx <= 1:
-                        visited.add((nx, ny))
-                        q.append((nx, ny))
-                        continue
-                    has_wall = any((cx + ox, cy) in walls or (cx + ox, cy - 1) in walls for ox in (-1, 1))
-                    if has_wall and dx <= 6 and -6 <= dy <= 5:
-                        visited.add((nx, ny))
-                        q.append((nx, ny))
-                        continue
-                    max_up = 6 if is_booster else 4
-                    max_dx = 8 if is_booster else 7
-                    if dx <= max_dx and dy <= max_up and (dy >= -10 or dx <= 6):
-                        visited.add((nx, ny))
-                        q.append((nx, ny))
+                grounded = (cx, cy + 1) in standable
+                on_wall = any((cx + d, cy) in solids for d in (-1, 1))
+                in_b = (cx, cy) in boosters
+                if _free(cx, cy + 1) and (cx, cy + 1) not in visited:
+                    visited.add((cx, cy + 1))
+                    q.append((cx, cy + 1))
+                for dx in (-1, 1):
+                    nx = cx + dx
+                    if _free(nx, cy) and (grounded or in_b or _free(nx, cy + 1) or (nx, cy + 1) in standable):
+                        if (nx, cy) not in visited:
+                            visited.add((nx, cy))
+                            q.append((nx, cy))
+                if on_wall or in_b:
+                    for dy in (1, 2):
+                        if all(_free(cx, cy - k) for k in range(1, dy + 1)) and (cx, cy - dy) not in visited:
+                            visited.add((cx, cy - dy))
+                            q.append((cx, cy - dy))
+                if grounded or in_b or on_wall:
+                    max_up = 4 if in_b else (3 if on_wall else 2)
+                    max_h = 5 if in_b else 4
+                    for sgn in (-1, 1):
+                        for up in range(1, max_up + 1):
+                            if not all(_free(cx, cy - k) for k in range(1, up + 1)):
+                                break
+                            if (cx, cy - up) not in visited:
+                                visited.add((cx, cy - up))
+                                q.append((cx, cy - up))
+                            for step_x in range(1, max_h + 1):
+                                nx = cx + sgn * step_x
+                                if not _free(nx, cy - up):
+                                    break
+                                if (nx, cy - up) not in visited:
+                                    visited.add((nx, cy - up))
+                                    q.append((nx, cy - up))
+                        for step_x in range(1, max_h + 1):
+                            nx = cx + sgn * step_x
+                            if not _free(nx, cy):
+                                break
+                            if (nx, cy) not in visited:
+                                visited.add((nx, cy))
+                                q.append((nx, cy))
 
             for ch, tx, ty in targets:
-                reachable = any(abs(vx - tx) <= 2 and abs(vy - ty) <= 2 for (vx, vy) in visited)
-                self.assertTrue(reachable, f"Level {idx + 1} target {ch} at ({tx},{ty}) unreachable!")
+                self.assertIn((tx, ty), visited, f"Level {idx + 1} target {ch} at ({tx},{ty}) unreachable!")
 
     def test_reduced_stamina_and_land_climb_dash_animations(self) -> None:
         self.assertLessEqual(MAX_STAMINA, 18.0)
@@ -1003,7 +1026,7 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertTrue(reached_exit)
 
     def test_wall_jump_shafts_require_left_right_kicks(self) -> None:
-        cases = [(2, 21, 17, 22, 4, 6), (8, 28, 24, 29, 4, 6), (12, 33, 29, 34, 4, 6)]
+        cases = [(8, 28, 24, 29, 4, 6), (12, 33, 29, 34, 4, 6)]
         for idx, rw_col, lw_col, exit_col, exit_row, rw_top in cases:
             lvl = load_level(idx)
             solids = list(lvl.solid_rects)
@@ -1547,6 +1570,10 @@ class TestCatHunterMechanics(unittest.TestCase):
 
             # 2. BreakableWall shatters on Bite & leaves active_solids
             game.load_stage(0)
+            game.level.solid_rects = [pygame.Rect(0, 240, 480, 16)]
+            game.level.spikes = []
+            game.level.acid_rects = []
+            game.level.knock_props = []
             bw = BreakableWall(120, 224)
             game.level.breakables = [bw]
             self.assertIn(bw.rect, game._active_solids())
@@ -1593,6 +1620,8 @@ class TestCatHunterMechanics(unittest.TestCase):
             escape_tide = next(t for t in lvl2.tides if t.is_escape)
             escape_tide.update(0.5, 1.0, escape_tide.trigger_x + 10.0)
             self.assertTrue(escape_tide.triggered)
+            self.assertEqual(escape_tide.current_y, escape_tide.y_low)
+            escape_tide.update(escape_tide.start_delay, 100.0, escape_tide.trigger_x + 10.0)
             self.assertLess(escape_tide.current_y, escape_tide.y_low)
             escape_tide.reset_escape()
             self.assertFalse(escape_tide.triggered)

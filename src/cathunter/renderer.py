@@ -65,28 +65,68 @@ def draw_text_pop(
     draw_text_outlined(canvas, text, font, color, cx, y, shadow_offset=shadow_offset, center=True)
 
 
-def _draw_sewer_bg(
-    canvas: pygame.Surface,
-    style: dict,
-    bg_bot: tuple[int, int, int],
-    cam_x: float,
-    cam_y: float,
-    spores: list[list[float]],
-) -> None:
-    for i in range(-1, 8):
-        px = int((i * 88 - cam_x * 0.18) % (VIRTUAL_WIDTH + 88)) - 44
-        pygame.draw.rect(canvas, style["parallax_far"], (px, 28, 56, VIRTUAL_HEIGHT - 28))
-        pygame.draw.ellipse(canvas, bg_bot, (px + 10, 48, 36, 52))
-        pygame.draw.rect(canvas, bg_bot, (px + 10, 74, 36, VIRTUAL_HEIGHT - 74))
-        pygame.draw.rect(canvas, (30, 62, 48), (px + 2, 34, 6, 10))
-    pipe_y = int(58 - cam_y * 0.30)
-    pygame.draw.rect(canvas, style["parallax_mid"], (0, pipe_y, VIRTUAL_WIDTH, 10))
-    pygame.draw.rect(canvas, (52, 118, 78), (0, pipe_y + 3, VIRTUAL_WIDTH, 2))
-    for vx in range(32, VIRTUAL_WIDTH, 96):
-        pygame.draw.rect(canvas, (62, 74, 86), (vx - int(cam_x * 0.3) % 96, pipe_y - 2, 6, 14))
+def _draw_sewer_bg(canvas, style, stage, cam_x, cam_y, spores):
+    # Offset the brick joints and arch rings so the vaults read behind the playable masonry.
+    brick = (24, 43, 42)
+    for row in range(2, 24):
+        for x in range(-32, 481, 32):
+            pygame.draw.rect(canvas, brick, (x+(row%2)*16-int(cam_x*.09)%32, row*12, 31, 11), 1)
+    glow = [(60, 103, 79), (40, 103, 115), (105, 65, 54)][stage]
+    for x in range(42 - int(cam_x*.19)%122, 540, 122):
+        y = 102 - round(cam_y*.2)
+        for radius, color in ((45,(14,26,30)), (42,(37,54,51)), (36,(10,24,29)), (31,(16,34,36))):
+            pygame.draw.circle(canvas,color,(x,y),radius)
+            pygame.draw.rect(canvas,color,(x-radius,y,radius*2,195))
+        for i in range(9):
+            a = math.pi*i/8
+            pygame.draw.line(canvas, (16,30,32), (x+round(36*math.cos(a)),y-round(36*math.sin(a))),
+                             (x+round(43*math.cos(a)),y-round(43*math.sin(a))),2)
+        for dx in range(-24, 25, 8):
+            pygame.draw.rect(canvas, (11,25,28), (x+dx,y-17,3,195))
+        for dx in (-45, 36):
+            pygame.draw.rect(canvas,(50,65,58),(x+dx-2,y,14,4))
+        for r in (14,10,6):
+            pygame.draw.circle(canvas, tuple(c*(18-r)//12 for c in glow), (x,y-8),r)
+        pygame.draw.rect(canvas,(144,176,130) if stage!=2 else (214,110,76),(x-2,y-11,4,6))
+        if stage==2:
+            for dx in (-12,-6):
+                pygame.draw.rect(canvas,(189,62,71),(x+dx,y+54,2,2))
+    py = 44-round(cam_y*.30)
+    for offset, color, width in ((0,(9,18,24),12),(1,(33,58,54),8),(2,glow,2)):
+        pygame.draw.rect(canvas,color,(0,py+offset,480,width))
+    for x in range(32 - int(cam_x*.3)%94, 490, 94):
+        pygame.draw.rect(canvas,(13,24,29),(x-1,py-3,10,18))
+        pygame.draw.rect(canvas,(62,79,72),(x,py-2,7,15))
+        pygame.draw.rect(canvas,(90,105,87),(x+1,py,4,2))
+        for j in range(4):
+            pygame.draw.rect(canvas,(41,75,56),(x+11+j*4,py+9,3,4+(x%3+j*7)%14))
     for sx, sy, _ in spores[:14]:
         dy = int((VIRTUAL_HEIGHT - sy) * 1.4) % VIRTUAL_HEIGHT
-        pygame.draw.line(canvas, (82, 185, 118), (int(sx), dy), (int(sx), dy + 3), 1)
+        pygame.draw.line(canvas,glow,(int(sx),dy),(int(sx),dy+4))
+
+
+def _draw_lab(canvas, stage, cam_x, time):
+    """Containment cylinders in front of the skyline, with broken seals in the meltdown."""
+    tint = (39, 107, 106) if stage==7 else (132, 48, 80)
+    for x in range(24-int(cam_x*.32)%142,530,142):
+        pygame.draw.rect(canvas,(15,17,39),(x-19,0,38,270))
+        pygame.draw.rect(canvas,(37,35,65),(x-16,0,32,250))
+        for y in (57,170):
+            pygame.draw.rect(canvas,(10,18,36),(x-20,y,40,78),border_radius=7)
+            pygame.draw.rect(canvas,tuple(c//2 for c in tint),(x-16,y+6,32,65),border_radius=6)
+            pygame.draw.rect(canvas,tint,(x-13,y+10,2,53))
+            for i in range(6):
+                by=y+62-int((time*12+i*13+x)%48)
+                pygame.draw.circle(canvas,tint,(x-7+i*3,by),i%2+1,1)
+            by=y+36+round(3*math.sin(time*2+x))
+            pygame.draw.ellipse(canvas,(17,22,41),(x-9,by-6,16,11))
+            pygame.draw.circle(canvas,(17,22,41),(x+5,by-5),4)
+            pygame.draw.lines(canvas,(17,22,41),False,[(x-6,by),(x-9,by+8),(x+2,by+12)],2)
+            if stage==8:
+                pygame.draw.lines(canvas,tint,False,[(x+9,y+6),(x-5,y+23),(x+5,y+28),(x-9,y+47)])
+            for dy in (3,68):
+                pygame.draw.rect(canvas,(46,49,78),(x-17,y+dy,34,6))
+                pygame.draw.rect(canvas,tint,(x-5,y+dy+2,10,2))
 
 
 def _draw_city_tower_bg(
@@ -106,7 +146,7 @@ def _draw_city_tower_bg(
     pygame.draw.circle(canvas, COL_MOON, (mx, my), 15)
     pygame.draw.circle(canvas, bg_top, (mx - 6, my - 3), 12)
 
-    if lvl_idx == 5:
+    if lvl_idx == 6:
         cx_clk = int(260 - cam_x * 0.10)
         pygame.draw.rect(canvas, (28, 28, 56), (cx_clk - 26, 56, 52, VIRTUAL_HEIGHT - 56))
         pygame.draw.polygon(canvas, (28, 28, 56), [(cx_clk - 30, 56), (cx_clk, 20), (cx_clk + 30, 56)])
@@ -125,8 +165,8 @@ def _draw_city_tower_bg(
                 pygame.draw.rect(canvas, (245, 85, 145), (px + 4, VIRTUAL_HEIGHT - h - 3, w - 8, 2))
             for wy in range(VIRTUAL_HEIGHT - h + 8, VIRTUAL_HEIGHT - 16, 12):
                 if (i + wy) % 3 != 0:
-                    pygame.draw.rect(canvas, (235, 200, 95), (px + 6, wy, 4, 5))
-                    pygame.draw.rect(canvas, (110, 215, 245), (px + 18, wy, 4, 5))
+                    pygame.draw.rect(canvas, (143, 113, 87), (px + 6, wy, 4, 5))
+                    pygame.draw.rect(canvas, (68, 113, 161), (px + 18, wy, 4, 5))
         else:
             pygame.draw.line(canvas, style["parallax_mid"], (px, VIRTUAL_HEIGHT - h), (px + w, VIRTUAL_HEIGHT), 1)
             pygame.draw.line(canvas, style["parallax_mid"], (px + w, VIRTUAL_HEIGHT - h), (px, VIRTUAL_HEIGHT), 1)
@@ -176,30 +216,51 @@ def _draw_clouds_bg(
         pygame.draw.line(canvas, (245, 250, 255), (wx, int(sy_p)), (wx + 10, int(sy_p)), 1)
 
 
-def _draw_space_bg(
-    canvas: pygame.Surface,
-    style: dict,
-    cam_x: float,
-    global_time: float,
-    spores: list[list[float]],
-) -> None:
-    neb = pygame.Surface((VIRTUAL_WIDTH, 90), pygame.SRCALPHA)
-    neb.fill((72, 34, 118, 38))
-    canvas.blit(neb, (0, 38))
-    st = global_time % 4.5
-    if st < 0.6:
-        ssx = int(420 - st * 320)
-        ssy = int(28 + st * 95)
-        pygame.draw.line(canvas, (220, 245, 255), (ssx, ssy), (ssx + 14, ssy - 5), 1)
-    px = int(370 - cam_x * 0.04)
-    py = 56
-    pygame.draw.circle(canvas, (145, 92, 195), (px, py), 16)
-    pygame.draw.ellipse(canvas, (120, 225, 255), (px - 26, py - 4, 52, 9), 2)
-    pygame.draw.circle(canvas, (95, 215, 255), (VIRTUAL_WIDTH // 2, VIRTUAL_HEIGHT + 210), 258, 3)
-    pygame.draw.circle(canvas, (34, 96, 178), (VIRTUAL_WIDTH // 2, VIRTUAL_HEIGHT + 210), 255)
-    pygame.draw.circle(canvas, (76, 175, 118), (VIRTUAL_WIDTH // 2 - 40, VIRTUAL_HEIGHT + 215), 240, 8)
-    for sx_p, sy_p, _ in spores:
-        canvas.set_at((int(sx_p) % VIRTUAL_WIDTH, int(sy_p) % VIRTUAL_HEIGHT), style["spore"])
+def _draw_space_bg(canvas, stage, cam_x, global_time, spores):
+    # Sparse two-tone star clusters, a banded planet and a backlit atmospheric rim.
+    for i in range(58):
+        x = int(i*173 - cam_x*.07) % 500
+        y = 58 + (i*23)%67 - x//9
+        pygame.draw.ellipse(canvas, (38,25,66) if i%2 else (29,24,56), (x-28,y,38+i%27,4+i%9))
+    for i in range(65):
+        x, y = int(i*127-cam_x*.05)%480, (i*79)%210
+        if i%8==0:
+            pygame.draw.line(canvas,(92,107,171),(x-2,y),(x+2,y))
+            pygame.draw.line(canvas,(92,107,171),(x,y-2),(x,y+2))
+        canvas.set_at((x,y),(181,208,240))
+    px, py = int(383-cam_x*.055), 69
+    pygame.draw.circle(canvas,(72,49,115),(px,py),26)
+    pygame.draw.circle(canvas,(122,76,165),(px-3,py-2),23)
+    for dy, width in ((-14,15),(-8,20),(2,19),(9,17)):
+        pygame.draw.line(canvas,(153,98,177),(px-width,py+dy),(px+width-4,py+dy),2)
+    pygame.draw.circle(canvas,(61,43,100),(px+8,py+3),18)
+    pygame.draw.arc(canvas,(133,191,224),(px-43,py-6,86,14),math.pi*.87,math.pi*2.13,2)
+    for sx, sy, _ in spores:
+        canvas.set_at((int(sx)%480,int(sy)%270),(147,120,189))
+    # The planet recedes under the station as the climb continues.
+    horizon = {11:117,12:157,13:186,14:208}[stage]
+    for x in range(0,480,3):
+        y = horizon + int((x-240)**2/840)
+        if y>=270:
+            continue
+        for dy, col in ((0,(27,62,117)),(3,(72,146,197)),(5,(138,205,219)),(7,(37,96,160)),(17,(29,67,134)),(36,(22,46,96))):
+            pygame.draw.rect(canvas,col,(x,y+dy,3,140))
+        for j in range(3):
+            phase = (x + int(cam_x*.06) + 75*j)/21
+            if math.sin(phase)+.5*math.cos(phase*3)>.1:
+                pygame.draw.rect(canvas,(81,137,176),(x,y+9+12*j+int(3*math.sin(phase*1.6)),3,2+j))
+    if stage in (13,14):
+        for x in range(32-int(cam_x*.22)%114,540,114):
+            if stage==13:
+                for j in range(4):
+                    cx,cy=x+j*16,130+10*(j%2)
+                    pts=[(cx+round(11*math.cos(i*math.pi/3)),cy+round(11*math.sin(i*math.pi/3))) for i in range(6)]
+                    pygame.draw.polygon(canvas,(73,37,86),pts,2)
+                    pygame.draw.circle(canvas,(99,45,103),(cx,cy),3)
+            else:
+                pygame.draw.polygon(canvas,(30,21,58),[(x-26,270),(x-14,113),(x,61),(x+14,113),(x+26,270)])
+                pygame.draw.lines(canvas,(83,49,111),False,[(x-9,202),(x,92),(x+9,202)],2)
+                pygame.draw.polygon(canvas,(141,75,127),[(x-5,78),(x,67),(x+5,78),(x,88)])
 
 
 def draw_biome_background(
@@ -219,6 +280,8 @@ def draw_biome_background(
     bg_top = style["bg_top"]
     bg_bot = style["bg_bottom"]
 
+    if lvl_idx == 11:
+        bg_top, bg_bot = (15, 18, 57), (69, 91, 149)
     if biome == "clouds" and alt > 0.75:
         blend = (alt - 0.75) / 0.25
         bg_top = (
@@ -227,13 +290,13 @@ def draw_biome_background(
             int(bg_top[2] * (1 - 0.45 * blend)),
         )
 
-    for band in range(8):
-        t = band / 7.0
+    for band in range(30):
+        t = band / 29.0
         r = int(bg_top[0] + (bg_bot[0] - bg_top[0]) * t)
         g = int(bg_top[1] + (bg_bot[1] - bg_top[1]) * t)
         b = int(bg_top[2] + (bg_bot[2] - bg_top[2]) * t)
-        bh = VIRTUAL_HEIGHT // 8 + 2
-        pygame.draw.rect(canvas, (r, g, b), (0, band * (VIRTUAL_HEIGHT // 8), VIRTUAL_WIDTH, bh))
+        bh = VIRTUAL_HEIGHT // 30
+        pygame.draw.rect(canvas, (r, g, b), (0, band * bh, VIRTUAL_WIDTH, bh))
 
     if biome == "clouds" and lvl_idx in (11, 12) and (global_time % 5.5) > 5.36:
         flash = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT), pygame.SRCALPHA)
@@ -251,68 +314,90 @@ def draw_biome_background(
                     col = (bright, bright, 255) if idx_s % 5 != 0 else (255, 225, 190)
                     canvas.set_at((px, sy), col)
 
-    if biome == "sewer":
-        _draw_sewer_bg(canvas, style, bg_bot, cam_x, cam_y, spores)
+    if lvl_idx == 11:
+        _draw_space_bg(canvas, lvl_idx, cam_x, global_time, spores)
+    elif biome == "sewer":
+        _draw_sewer_bg(canvas, style, lvl_idx, cam_x, cam_y, spores)
     elif biome == "industrial":
-        _draw_industrial_bg(canvas, style, cam_x, global_time, spores)
+        _draw_industrial_bg(canvas, lvl_idx, cam_x, global_time, spores)
     elif biome == "aerospace":
         _draw_aerospace_bg(canvas, style, cam_x, global_time, spores)
     elif biome in ("city", "tower"):
         _draw_city_tower_bg(canvas, biome, style, bg_top, alt, lvl_idx, cam_x, cam_y, global_time, spores)
+        if lvl_idx in (7, 8):
+            _draw_lab(canvas, lvl_idx, cam_x, global_time)
     elif biome == "clouds":
         _draw_clouds_bg(canvas, style, alt, cam_x, cam_y, global_time, clouds, spores)
     elif biome == "space":
-        _draw_space_bg(canvas, style, cam_x, global_time, spores)
+        _draw_space_bg(canvas, lvl_idx, cam_x, global_time, spores)
 
 
-def _draw_industrial_bg(
-    canvas: pygame.Surface,
-    style: dict,
-    cam_x: float,
-    global_time: float,
-    spores: list[list[float]],
-) -> None:
-    """Draw steel girders, rotating factory fans, and toxic vents for Act II."""
-    for i in range(-1, 8):
-        gx = int((i * 88 - cam_x * 0.16) % (VIRTUAL_WIDTH + 88)) - 44
-        pygame.draw.rect(canvas, style["parallax_far"], (gx, 32, 48, VIRTUAL_HEIGHT - 32))
-        pygame.draw.rect(canvas, (228, 128, 48), (gx + 4, 42, 40, 2))
-        fx, fy = gx + 24, 96
-        pygame.draw.circle(canvas, style["parallax_mid"], (fx, fy), 16, 2)
-        for blade in range(4):
-            ang = global_time * 3.0 + blade * (math.pi / 2.0)
-            bx = fx + int(round(math.cos(ang) * 13))
-            by = fy + int(round(math.sin(ang) * 13))
-            pygame.draw.line(canvas, (82, 74, 88), (fx, fy), (bx, by), 2)
-    for sx_p, sy_p, _ in spores[:12]:
-        dy = int((sy_p + global_time * 26.0) % VIRTUAL_HEIGHT)
-        pygame.draw.circle(canvas, style["spore"], (int(sx_p) % VIRTUAL_WIDTH, VIRTUAL_HEIGHT - dy), 1)
+def _draw_industrial_bg(canvas, stage, cam_x, time, spores):
+    """Subway cars, refinery stacks and turbine ducts share a steel frame."""
+    steel = (43, 39, 51)
+    for y in (53, 154):
+        pygame.draw.rect(canvas, (28, 25, 35), (0, y, 480, 11))
+        pygame.draw.rect(canvas, (72, 56, 58), (0, y+2, 480, 2))
+    if stage == 3:
+        for x in range(-int(cam_x*.14+time*30)%136-136, 480, 136):
+            pygame.draw.rect(canvas, (53, 55, 71), (x, 100, 132, 66), border_radius=6)
+            pygame.draw.rect(canvas, (142, 87, 52), (x, 141, 132, 3))
+            for dx in range(8, 126, 20):
+                pygame.draw.rect(canvas, (24, 30, 45), (x+dx, 110, 16, 24), border_radius=3)
+                pygame.draw.rect(canvas, (71, 101, 120), (x+dx+2, 113, 12, 16))
+                pygame.draw.line(canvas, (113, 127, 132), (x+dx+3, 121), (x+dx+10, 114))
+    for x in range(24-round(cam_x*.24)%110, 535, 110):
+        pygame.draw.rect(canvas, (21, 21, 34), (x-15, 0, 30, 270))
+        pygame.draw.rect(canvas, steel, (x-11, 0, 22, 270))
+        for y in range(28, 270, 32):
+            pygame.draw.lines(canvas, (69, 59, 65), False, [(x-10,y),(x+10,y+16),(x-10,y+32)], 2)
+        if stage == 3:
+            pygame.draw.rect(canvas, (127, 88, 57), (x-18, 62, 36, 4))
+            pygame.draw.rect(canvas, (205, 151, 87), (x-11, 66, 22, 2))
+        elif stage == 4:
+            for dx in (-32, 20):
+                pygame.draw.rect(canvas, (55, 51, 60), (x+dx, 16, 14, 260))
+                pygame.draw.rect(canvas, (87, 73, 62), (x+dx+2, 16, 3, 260))
+                for y in (50, 115, 180):
+                    pygame.draw.rect(canvas, (38, 36, 49), (x+dx-2, y, 18, 6))
+                    pygame.draw.rect(canvas, (126, 92, 57), (x+dx-1, y, 16, 1))
+        else:
+            for y in (83, 189):
+                pygame.draw.circle(canvas, (20, 22, 33), (x,y), 38)
+                pygame.draw.circle(canvas, (83, 70, 71), (x,y), 34, 2)
+                for i in range(6):
+                    a = time*1.4 + i*math.pi/3
+                    points = [(x+round(math.cos(a+b)*r),y+round(math.sin(a+b)*r))
+                              for r,b in ((5,0),(29,.2),(28,.69),(6,.32))]
+                    pygame.draw.polygon(canvas, (53, 52, 69), points)
+                pygame.draw.circle(canvas, (129, 78, 51), (x,y), 6)
+    for x, y, _ in spores[:12]:
+        pygame.draw.circle(canvas, (165, 112, 64), (round(x), int(y-time*6)%270), 1)
 
 
-def _draw_aerospace_bg(
-    canvas: pygame.Surface,
-    style: dict,
-    cam_x: float,
-    global_time: float,
-    spores: list[list[float]],
-) -> None:
-    """Draw white/red launch gantry & rocket silhouette for Act IV."""
-    for i in range(-1, 7):
-        gx = int((i * 96 - cam_x * 0.14) % (VIRTUAL_WIDTH + 96)) - 48
-        pygame.draw.rect(canvas, style["parallax_far"], (gx, 24, 34, VIRTUAL_HEIGHT - 24))
-        for ry in range(36, VIRTUAL_HEIGHT - 20, 24):
-            pygame.draw.line(canvas, style["parallax_mid"], (gx, ry), (gx + 34, ry + 18), 1)
-            pygame.draw.line(canvas, style["parallax_mid"], (gx + 34, ry), (gx, ry + 18), 1)
-        if i % 2 == 0:
-            rx = gx + 48
-            pygame.draw.rect(canvas, (226, 232, 242), (rx, 76, 18, 128))
-            pygame.draw.polygon(canvas, (218, 58, 72), [(rx, 76), (rx + 9, 54), (rx + 18, 76)])
-            pygame.draw.rect(canvas, (218, 58, 72), (rx, 118, 18, 8))
-            if int(global_time * 4.0) % 2 == 0:
-                pygame.draw.circle(canvas, (255, 196, 92), (rx + 9, 206), 6)
-    for sx_p, sy_p, spd in spores[:10]:
-        sy = int((sy_p - global_time * spd * 3.0) % VIRTUAL_HEIGHT)
-        pygame.draw.line(canvas, style["spore"], (int(sx_p) % VIRTUAL_WIDTH, sy), (int(sx_p) % VIRTUAL_WIDTH, sy + 5), 1)
+def _draw_aerospace_bg(canvas, style, cam_x, global_time, spores):
+    """One large launch vehicle behind the gantries."""
+    x = 344-round(cam_x*.17)
+    for dx in (-23, 23, 0):
+        w = 19 if dx else 34
+        y = 118 if dx else 68
+        left = x+dx-w//2
+        pygame.draw.polygon(canvas, (151, 68, 86), [(left,y),(x+dx,y-32),(left+w-1,y)])
+        pygame.draw.rect(canvas,(101, 115, 145),(left,y,w,226-y))
+        pygame.draw.rect(canvas,(137, 149, 168),(left+3,y,w//3,226-y))
+        for band in (y+3, y+34, 195, 215):
+            pygame.draw.rect(canvas,(139, 64, 84),(left,band,w,5))
+    pygame.draw.circle(canvas,(37, 59, 82),(x,88),8)
+    pygame.draw.circle(canvas,(106, 159, 181),(x,88),5)
+    for gx in range(60-round(cam_x*.29)%144, 506, 144):
+        for dx in (-16,16):
+            pygame.draw.rect(canvas,style["parallax_far"],(gx+dx, 42, 4, 228))
+        for y in range(42,270,32):
+            pygame.draw.line(canvas,style["parallax_mid"],(gx-15,y),(gx+16,y+32),2)
+            pygame.draw.line(canvas,style["parallax_mid"],(gx+16,y),(gx-15,y+32),2)
+            pygame.draw.rect(canvas,(37,42,67),(gx-20,y,42,4))
+        if int(global_time*2)%2:
+            pygame.draw.rect(canvas,(216, 93, 91),(gx-2,38,5,4))
 
 
 _SPIKE_TIPS = {
@@ -411,6 +496,16 @@ def draw_level_tiles(
     biome = level.biome
     style = BIOME_STYLES[biome]
 
+    # Dotted guides show where a moving platform will return.
+    for mover in level.moving_platforms:
+        x = round(mover.start_x + mover.w/2 - cam_x)
+        y = round(mover.start_y + mover.h/2 - cam_y)
+        dx, dy = mover.end_x - mover.start_x, mover.end_y - mover.start_y
+        steps = max(1, round(math.hypot(dx, dy)/8))
+        for i in range(steps+1):
+            point = (x + round(dx*i/steps), y + round(dy*i/steps))
+            pygame.draw.circle(canvas, (110, 151, 169), point, 2 if i in (0, steps) else 1)
+
     for gx, gy, ch in level.tiles:
         sx = int(round(gx * TILE_SIZE - cam_x))
         sy = int(round(gy * TILE_SIZE - cam_y))
@@ -421,7 +516,9 @@ def draw_level_tiles(
         elif ch == "-":
             t_light, t_mid, t_dark = style["tile_light"], style["tile_mid"], style["tile_dark"]
             pygame.draw.rect(canvas, t_dark, (sx, sy, TILE_SIZE, 5))
-            pygame.draw.rect(canvas, t_light, (sx, sy, TILE_SIZE, 2))
+            pygame.draw.rect(canvas, (180, 225, 210) if biome == "sewer" else t_light, (sx, sy, TILE_SIZE, 2))
+            pygame.draw.rect(canvas, t_mid, (sx+3, sy+4, 2, 3))
+            pygame.draw.rect(canvas, t_mid, (sx+11, sy+4, 2, 3))
             pygame.draw.line(canvas, t_mid, (sx + 2, sy + 3), (sx + TILE_SIZE - 3, sy + 3), 1)
         elif ch == "^":
             tip_col = _SPIKE_TIPS.get(biome, COL_SPIKE_TIP)
@@ -439,11 +536,16 @@ def draw_level_tiles(
             bubble_x = (int(global_time * 10) + gx * 5) % (TILE_SIZE - 4) + 2
             canvas.set_at((sx + bubble_x, sy + 4 + wave), (235, 255, 240))
 
-    for hx, hy, text in level.hints:
+    # When the next instruction enters view, retire the previous one.
+    for hx, hy, text in reversed(level.hints):
         sx = int(round(hx - cam_x))
-        sy = int(round(hy - cam_y))
-        if -380 < sx < VIRTUAL_WIDTH + 40:
+        sy = max(25, int(round(hy - cam_y)))
+        if -140 < sx < VIRTUAL_WIDTH - 40:
+            # Keep hints readable when the camera pans down to the floor.
+            sx = max(10, sx)
             tw, th = font_sm.size(text)
+            if sx + tw > VIRTUAL_WIDTH - 6:
+                continue
             box_rect = pygame.Rect(sx - 5, sy - 3, tw + 10, th + 6)
             if hide_hint_rect is not None and box_rect.colliderect(hide_hint_rect):
                 continue
@@ -452,8 +554,12 @@ def draw_level_tiles(
             pygame.draw.rect(bg, (85, 175, 220, 210), (0, 0, box_rect.w, box_rect.h), 1)
             canvas.blit(bg, (box_rect.x, box_rect.y))
             draw_text_outlined(canvas, text, font_sm, (245, 250, 255), sx, sy, shadow_offset=1)
+            break
 
     for i, cp in enumerate(level.checkpoints):
+        if i not in activated_checkpoints:
+            x, y = round(cp.centerx-cam_x), round(cp.y-cam_y+math.sin(global_time*4)*2)
+            pygame.draw.lines(canvas, COL_GOLD, False, [(x-3,y),(x,y+3),(x+3,y)], 2)
         draw_cat_food_bowl(canvas, cp.x - cam_x, cp.y - cam_y, i in activated_checkpoints, global_time)
 
     if level.exit_rect:
@@ -475,6 +581,9 @@ def draw_level_tiles(
             pygame.draw.ellipse(canvas, (55, 225, 195), (ex - 8 - pulse // 2, ey - 11, 16 + pulse, 22))
             pygame.draw.ellipse(canvas, (132, 190, 255), (ex - 6, ey - 8, 12, 16))
             pygame.draw.ellipse(canvas, (230, 255, 252), (ex - 4, ey - 5, 8, 10))
+            for i in range(2):
+                y = ey-16-i*6-round(global_time*9)%5
+                pygame.draw.lines(canvas, (143,248,245), False, [(ex-3,y),(ex,y-3),(ex+3,y)], 2)
             for k in range(4):
                 ang = global_time * 3.2 + k * (math.pi / 2.0)
                 ox_p = ex + int(round(math.cos(ang) * 9))
@@ -536,9 +645,10 @@ def draw_hud(
 
     stage_label = game.level.name
     stage_x = max(102, dash_x + 48)
-    if game.touch.should_show(game.settings.touch_mode) and game.font_sm.size(stage_label)[0] > 104:
+    label_width = 208 - stage_x if game.touch.should_show(game.settings.touch_mode) else 300 - stage_x
+    if game.font_sm.size(stage_label)[0] > label_width:
         stage_label = stage_label.split(":")[0].strip()
-        while len(stage_label) > 4 and game.font_sm.size(stage_label)[0] > 104:
+        while len(stage_label) > 4 and game.font_sm.size(stage_label)[0] > label_width:
             stage_label = stage_label[:-4].rstrip() + "..."
     draw_text_outlined(canvas, stage_label, game.font_sm, (235, 245, 255), stage_x, 4, shadow_offset=1)
 
@@ -551,7 +661,8 @@ def draw_hud(
     if game.banner_timer > 0.0 and game.state == "PLAYING":
         alpha = min(235, int(255 * min(1.0, game.banner_timer * 1.4)))
         banner = pygame.Surface((336, 48), pygame.SRCALPHA)
-        banner.fill((8, 11, 24, alpha))
+        banner.fill((8, 11, 24, 235))
+        banner.set_alpha(alpha)
         pygame.draw.rect(banner, (*COL_DASH_READY, alpha), (0, 0, 336, 48), 2)
         draw_text_pop(banner, game.level.elevation_label, game.font_sm, COL_GOLD, 168, 3, shadow_offset=1)
         draw_text_pop(banner, game.level.name, game.font_md, (255, 255, 255), 168, 15, shadow_offset=2)
@@ -559,15 +670,15 @@ def draw_hud(
         canvas.blit(banner, ((VIRTUAL_WIDTH - 336) // 2, 25))
 
     boss = next((r for r in game.level.rats if r.alive and r.kind in ("rat_king", "rat_overlord")), None)
-    if boss is not None and game.state == "PLAYING":
+    if boss is not None and boss.engaged and game.state == "PLAYING":
         bw = 220
         bx = (VIRTUAL_WIDTH - bw) // 2
-        by = VIRTUAL_HEIGHT - 25
+        by = 26
         bar_bg = pygame.Surface((bw + 16, 23), pygame.SRCALPHA)
         bar_bg.fill((8, 10, 20, 215))
         pygame.draw.rect(bar_bg, COL_RAT_SPINE, (0, 0, bw + 16, 23), 1)
         canvas.blit(bar_bg, (bx - 8, by - 4))
-        b_title = "COSMIC RAT OVERLORD" if boss.kind == "rat_overlord" else "MUTANT RAT KING"
+        b_title = game.level.boss_name.upper()
         draw_text_pop(canvas, b_title, game.font_sm, COL_GOLD, bx + bw // 2, by - 3, shadow_offset=1)
         pygame.draw.rect(canvas, (36, 24, 46), (bx, by + 10, bw, 5))
         fill = max(2, int(round(bw * (boss.hp / boss.max_hp))))
@@ -575,55 +686,118 @@ def draw_hud(
         pygame.draw.rect(canvas, bcol, (bx, by + 10, fill, 5))
 
 
+def _ease(t: float) -> float:
+    t = min(1.0, max(0.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def _ascent_wall(canvas, biome, x, y, side):
+    """A broken section of the shaft, lit on the edge facing the cat."""
+    style = BIOME_STYLES[biome]
+    for row in range(6):
+        for column in range(1 + (row < 5) + (row < 3)):
+            tx = x + column * 16 if side == 1 else x - (column + 1) * 16
+            _draw_solid_tile(canvas, biome, style, row + column, tx, y + row * 16, row == 0)
+    pygame.draw.line(canvas, (157, 242, 250), (x, y), (x, y + 94))
+    for i in range(3):
+        px, py = x + 7 * side, y + 30 + i * 8
+        pygame.draw.lines(canvas, (242, 215, 126), False, [(px-3, py+3), (px, py), (px+3, py+3)], 2)
+
+
 def draw_level_transition(canvas: pygame.Surface, game, total_levels: int) -> None:
-    """Draw the skyward ascent transition curtain, letterbox bars, and stage card."""
-    progress = min(1.0, game.transition_timer / max(0.01, game.transition_duration))
-    if progress < 0.5:
-        ease = 0.5 - 0.5 * math.cos(math.pi * (progress / 0.5))
-        curtain_h = int(round(VIRTUAL_HEIGHT * ease))
-        pygame.draw.rect(canvas, (8, 10, 22), (0, 0, VIRTUAL_WIDTH, curtain_h))
-        pygame.draw.line(canvas, COL_DASH_READY, (0, curtain_h), (VIRTUAL_WIDTH, curtain_h), 2)
-    else:
-        ease = 0.5 - 0.5 * math.cos(math.pi * ((progress - 0.5) / 0.5))
-        curtain_y = int(round(VIRTUAL_HEIGHT * ease))
-        pygame.draw.rect(canvas, (8, 10, 22), (0, curtain_y, VIRTUAL_WIDTH, VIRTUAL_HEIGHT - curtain_y))
-        pygame.draw.line(canvas, COL_DASH_READY, (0, curtain_y), (VIRTUAL_WIDTH, curtain_y), 2)
+    """Track three wall kicks between the outgoing room and the next spawn."""
+    p = min(1.0, game.transition_timer / game.transition_duration)
+    w, h = canvas.get_size()
+    room = canvas.copy()
+    dest = game.transition_target
+    # The background moves more slowly than the shaft. It persists across load_stage.
+    draw_biome_background(canvas, dest.biome, dest.altitude, dest.index, 60 + 110*p,
+                          100 - 200*p, game.global_time, game.stars, game.clouds, game.spores)
+    shade = pygame.Surface((w, h), pygame.SRCALPHA)
+    shade.fill((6, 10, 27, 100))
+    for i in range(16):
+        pygame.draw.rect(shade, (5, 8, 25, 110 + i*6), (200+i*18, 0, 18, h))
+    canvas.blit(shade, (0, 0))
+    light = BIOME_STYLES[dest.biome]["spore"]
+    for i in range(52):
+        x, y = (i*137) % w, int((i*61 + p*(400+90*(i%5))) % h)
+        pygame.draw.line(canvas, light if i%4 else COL_GOLD, (x, y), (x, y + 1 + i%5))
+    start_x, start_y = game.transition_origin
+    end_x = game.player.rect.centerx - game.cam_x
+    end_y = game.player.rect.bottom - game.cam_y
+    # Coordinates are the cat's feet. Every impact has a short compression pose.
+    beats = [(0, start_x, start_y), (0.20, 181, 163), (0.47, 59, 150),
+             (0.74, 181, 136), (1, end_x, end_y)]
+    for beat, side in ((1, 1), (2, -1), (3, 1)):
+        t, x, y = beats[beat]
+        wall_y = round(y - 58 + (p-t)*970)
+        if -96 < wall_y < h:
+            _ascent_wall(canvas, game.transition_source if beat == 1 else dest.biome,
+                         x + side*17, wall_y, side)
+        if 0 <= p-t < 0.09:
+            f = (p-t)/0.09
+            for j in range(10):
+                px = x + side*(17 - int(f*(12 + 5*j)))
+                py = round(y - 12 + f*(j*11 - 40) + 42*f*f)
+                pygame.draw.rect(canvas, COL_GOLD if j%2 else COL_DASH_READY, (px, py, 3, 2))
+    # The rooms scroll in the same direction, hiding the stage swap at mid-shot.
+    offset = h*_ease(p/.19) if p < .5 else -h*_ease((1-p)/.21)
+    if abs(offset) < h:
+        room.set_alpha(round(255 * (1 - _ease(abs(offset)/h))))
+        canvas.blit(room, (0, round(offset)))
+    k = sum(p >= t for t, _, _ in beats[1:-1])
+    t0, x0, y0 = beats[k]
+    t1, x1, y1 = beats[k+1]
+    u = (p - t0)/(t1 - t0)
+    zoom = _ease(min(p/.18, (1-p)/.19))
+    # Clear the first wall from the open side before planting the paws.
+    x = round(x0 + (x1-x0)*u - (95*math.sin(math.pi*u) if k == 0 else 0))
+    y = round(y0 + (y1-y0)*u - 4*u*(1-u)*(43 if k in (1, 2) else 78))
+    facing = 1 if x1 > x0 else -1
+    if k == 0 and u > .7:
+        facing = 1
+    pose = "jump" if u < .40 else "jump_apex" if u < .58 else "fall"
+    if k and u < .09:
+        pose, facing = "climb", -facing
+    if p > .98:
+        pose, facing = "land", 1
+    sprite = pygame.Surface((32, 26), pygame.SRCALPHA)
+    draw_tuxedo_cat(sprite, 10, 9, facing, True, pose, game.global_time,
+                    squash_y=.85 if pose == "climb" else 1, skin=game.selected_skin)
+    scale = 1 + 1.5*zoom
+    sprite = pygame.transform.scale_by(sprite, scale)
+    left, top = x - sprite.get_width()//2, y - round(23*scale)
+    if k and .08 < u < .52:
+        for j in range(3):
+            tx = x - facing*(22 + j*5)
+            ty = y - 16 + j*6
+            pygame.draw.line(canvas, COL_DASH_READY if j == 1 else light, (tx, ty),
+                             (tx-facing*(16-j*4), ty+8-j*2))
+    if zoom > .2:
+        rim = pygame.mask.from_surface(sprite).to_surface(setcolor=(108, 215, 243), unsetcolor=None)
+        canvas.blit(rim, (left-facing, top-1))
+    canvas.blit(sprite, (left, top))
+    bars = round(20*zoom)
+    pygame.draw.rect(canvas, (5, 7, 15), (0, 0, w, bars))
+    pygame.draw.rect(canvas, (5, 7, 15), (0, h-bars, w, bars))
 
-    if 0.12 <= progress <= 0.90:
-        pygame.draw.rect(canvas, (4, 5, 12), (0, 0, VIRTUAL_WIDTH, 20))
-        pygame.draw.rect(canvas, (4, 5, 12), (0, VIRTUAL_HEIGHT - 20, VIRTUAL_WIDTH, 20))
-
-        for i in range(12):
-            lx = 32 + i * 38
-            ly = int((i * 47 + progress * 480) % VIRTUAL_HEIGHT)
-            pygame.draw.line(canvas, (55, 110, 165), (lx, ly), (lx, ly + 14), 1)
-
-        draw_tuxedo_cat(canvas, 62, 148 - int(progress * 32), 1, True, "jump", game.global_time)
-
-        card = pygame.Surface((324, 80), pygame.SRCALPHA)
-        card.fill((10, 14, 30, 240))
-        pygame.draw.rect(card, COL_GOLD, (0, 0, 324, 80), 2)
-        draw_text_pop(
-            card,
-            f"ASCENDING...  STAGE {game.next_level_index + 1} / {total_levels}",
-            game.font_sm,
-            COL_DASH_READY,
-            162,
-            7,
-            shadow_offset=1,
-        )
-        draw_text_pop(
-            card,
-            f"{game.transition_prev_elev}  ->  {game.transition_next_elev}",
-            game.font_sm,
-            COL_GOLD,
-            162,
-            22,
-            shadow_offset=1,
-        )
-        draw_text_pop(card, game.transition_next_biome, game.font_sm, (195, 232, 255), 162, 37, shadow_offset=1)
-        draw_text_pop(card, game.transition_next_name, game.font_md, (255, 255, 255), 162, 53, shadow_offset=2)
-        canvas.blit(card, ((VIRTUAL_WIDTH - 324) // 2 + 12, (VIRTUAL_HEIGHT - 80) // 2))
+    fade = _ease(min((p-.16)/.10, (.84-p)/.10))
+    if fade:
+        title = pygame.Surface((246, 108), pygame.SRCALPHA)
+        name = dest.name.split(". ", 1)[1]
+        font = game.font_lg if game.font_lg.size(name)[0] <= 236 else game.font_md
+        draw_text_pop(title, dest.elevation_label, game.font_sm, COL_GOLD, 123, 4)
+        draw_text_pop(title, name, font, COL_UI_TEXT, 123, 25)
+        for i in range(total_levels):
+            x = 26 + i*13 + (i//3)*3
+            c = COL_GOLD if i == dest.index else COL_DASH_READY if i < dest.index else (75, 89, 120)
+            pygame.draw.rect(title, c, (x, 63, 9, 3))
+            if i == dest.index:
+                pygame.draw.polygon(title, c, [(x+1, 59), (x+4, 56), (x+7, 59)])
+        draw_text_pop(title, f"STAGE {dest.index+1:02} / {total_levels}    {game.rats_hunted} RATS HUNTED",
+                      game.font_sm, (185, 211, 239), 123, 80)
+        title.set_alpha(round(255*fade))
+        canvas.blit(title, (228, 86+round(10*(1-fade))))
 
 
 def overlay_button_rect(index: int) -> pygame.Rect:

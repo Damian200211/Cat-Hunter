@@ -385,6 +385,13 @@ class Collectible:
         sy = int(round(self.y - cam_y))
         # Crisp dark-outlined golden fish treat with dorsal fin & scale gleam
         outline = (42, 24, 14)
+        if not self.following:
+            for i in range(2):
+                phase = self.bob_phase + i * math.pi
+                px = sx + round(10*math.cos(phase))
+                py = sy - 6 + round(3*math.sin(phase))
+                pygame.draw.line(surface, COL_GOLD, (px-1,py), (px+1,py))
+                pygame.draw.line(surface, (255,250,206), (px,py-1), (px,py+1))
         tail_pts = [(sx - 4, sy), (sx - 8, sy - 3), (sx - 8, sy + 3)]
         pygame.draw.polygon(surface, (235, 138, 32), tail_pts)
         pygame.draw.polygon(surface, outline, tail_pts, 1)
@@ -727,25 +734,37 @@ class TideWater:
     is_escape: bool = False
     trigger_x: float = 0.0
     rise_speed: float = 22.0
+    start_delay: float = 0.0
     current_y: float = 0.0
     triggered: bool = False
+    elapsed: float = 0.0
 
     def __post_init__(self) -> None:
         self.current_y = self.y_low
 
+    def reset(self) -> None:
+        """Give every attempt the same low-water start and warning window."""
+        self.current_y = self.y_low
+        self.triggered = False
+        self.elapsed = 0.0
+
     def reset_escape(self) -> None:
         if self.is_escape:
-            self.current_y = self.y_low
-            self.triggered = False
+            self.reset()
 
     def update(self, dt: float, global_time: float, player_x: float) -> None:
         if self.is_escape:
             if not self.triggered and player_x >= self.trigger_x:
                 self.triggered = True
             if self.triggered:
-                self.current_y = max(self.y_high, self.current_y - self.rise_speed * dt)
+                previous_rise_time = max(0.0, self.elapsed - self.start_delay)
+                self.elapsed += dt
+                rise_time = max(0.0, self.elapsed - self.start_delay) - previous_rise_time
+                self.current_y = max(self.y_high, self.current_y - self.rise_speed * rise_time)
         else:
-            t = (global_time + self.phase) / max(1.0, self.period)
+            # Menu time and time spent dead must not change the next attempt's tide.
+            self.elapsed += dt
+            t = (self.elapsed + self.phase) / max(1.0, self.period)
             frac = 0.5 - 0.5 * math.cos(2.0 * math.pi * t)
             self.current_y = self.y_low - (self.y_low - self.y_high) * frac
 
@@ -765,6 +784,9 @@ class TideWater:
         pygame.draw.line(surface, (145, 225, 240), (sx, gy_hi), (sx, gy_lo), 1)
         for tick_y in (gy_hi, (gy_hi + gy_lo) // 2, gy_lo):
             pygame.draw.line(surface, (215, 250, 255), (sx, tick_y), (sx + 5, tick_y), 1)
+        # A fixed high-water mark makes safe ledges readable before the surge.
+        for mark_x in range(sx + 8, sx + self.w - 4, 16):
+            pygame.draw.line(surface, (255, 206, 86), (mark_x, gy_hi), (mark_x + 6, gy_hi), 1)
         if water_h <= 0:
             return
         body = pygame.Surface((self.w, water_h), pygame.SRCALPHA)
@@ -958,6 +980,9 @@ class MutatedRat:
         self.invuln_timer = 0.0
         self.patrol_min_x: float | None = None
         self.patrol_max_x: float | None = None
+        self.arena_start: float | None = None
+        self.boss_stage = 0
+        self.engaged = False
 
     def set_patrol_bounds(self, min_x: float, max_x: float) -> None:
         """Assign a predetermined horizontal route `[min_x, max_x]` for this rat."""
@@ -1040,6 +1065,8 @@ class MutatedRat:
         phase = self.boss_phase
         enraged = is_overlord and phase >= 2
         self.action_timer -= dt
+        # Telegraph the next attack before its hitbox or projectiles appear.
+        self.telegraph_timer = self.action_timer if 0 < self.action_timer <= 0.30 else 0.0
         if is_overlord and phase >= 2:
             # Phase 2: Gravity Collapse hover; Phase 3: Final Vertical Pursuit ascent
             rise = -68.0 if phase == 3 else -36.0
@@ -1079,14 +1106,11 @@ class MutatedRat:
                     on_spit()
                 self.action_timer = 0.95 if phase == 3 else ((1.15 if enraged else 1.25) if is_overlord else 1.45)
             elif is_overlord and roll < 0.75:
-                self.telegraph_timer = 0.22
                 self.vx = self.facing * (225.0 if phase == 3 else (195.0 if phase == 2 else 175.0))
                 self.vy = -85.0 if (self.on_ground and phase == 1) else self.vy
                 self.action_timer = 0.80 if phase == 3 else 0.95
             else:
                 if self.on_ground or (is_overlord and phase >= 2):
-                    if not is_overlord:
-                        self.telegraph_timer = 0.24
                     self.vy = (-230.0 if phase == 3 else -205.0) if (is_overlord and phase == 1) else (-195.0 if not is_overlord else self.vy)
                     self.vx = self.facing * ((172.0 if phase == 3 else 142.0) if is_overlord else 132.0)
                     if not is_overlord and phase >= 2:
@@ -1357,6 +1381,11 @@ class MutatedRat:
         if self.invuln_timer > 0.0:
             self.invuln_timer = max(0.0, self.invuln_timer - dt)
 
+        if self.arena_start is not None and not self.engaged:
+            if player_rect.centerx < self.arena_start:
+                return
+            self.engaged = True
+            self.action_timer = 1.15
         self._update_ai(dt, player_rect, projectiles, on_spit)
         self._move_and_collide(dt, solids)
 
@@ -1388,6 +1417,7 @@ class MutatedRat:
             telegraph=self.telegraph_timer > 0.0,
             state=state,
             state_time=state_time,
+            boss_stage=self.boss_stage,
         )
         # Health pips for multi-HP rats (Hulk / Rat King)
         if self.alive and self.max_hp > 1:
@@ -2164,6 +2194,7 @@ class Player:
             stamina_low=self.stamina < self.max_stamina * 0.3,
             invuln_blink=blink,
             skin=self.skin,
+            rim_light=True,
         )
         # Small Celeste-style stamina indicator bar when climbing or stamina < max
         if self.stamina < self.max_stamina - 1.0:

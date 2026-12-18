@@ -4,7 +4,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white)
 ![pygame-ce](https://img.shields.io/badge/Engine-pygame--ce%202.5.8-2E8B57)
-![Tests](https://img.shields.io/badge/Tests-15%20Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-40%20Passing-brightgreen)
 ![License](https://img.shields.io/badge/License-MIT-blue)
 
 ![CatHunter Gameplay Demo](assets/demo.gif)
@@ -15,7 +15,7 @@
 
 Deep beneath the city streets, a toxic bio-leak has mutated the underground rat population into an aggressive, evolving swarm. No longer confined to the drains, the mutant rats have begun scaling the city—overtaking fire escapes, construction cranes, storm clouds, and even an orbital lunar citadel.
 
-You play as a sharp-eyed black-and-white cat on a relentless climb to the top. Armed with lightning-fast 8-directional dashes, razor-sharp wall-climbing agility, and an instinct for golden fish treats, you must fight your way out of the flooded sewers, cross rain-slick neon rooftops, leap across high-altitude cloud banks, and confront the **Mutant Rat King** and **Cosmic Rat Overlord** to end the outbreak for good.
+You play as a sharp-eyed black-and-white cat on a relentless climb to the top. Armed with lightning-fast 8-directional dashes, razor-sharp wall-climbing agility, and an instinct for golden fish treats, you must fight your way out of the flooded sewers, cross rain-slick neon rooftops, leap across high-altitude cloud banks, and confront the **Sewer Brute** and **Rat Emperor** to end the outbreak for good.
 
 ---
 
@@ -27,11 +27,12 @@ You play as a sharp-eyed black-and-white cat on a relentless climb to the top. A
   - **Wall Slide, Wall Jump & Stamina-Managed Climbing** with animated paw-scramble and landing crouch poses.
   - **Interactive Traversal Elements**: Mid-air Dash Crystals, Crumble Blocks, Moving Platforms, Balloon Jump Pads, Energy Bounce Orbs, Cat Food Bowl Checkpoints, and 15 collectible Golden Fish Treats.
 - **15 Handcrafted Stages Across 5 Elevation Biomes**:
-  - **Levels 1–3 · Underground Sewers**: Mossy brick drains, acid cisterns, and overflow shafts (*Sewer Stalker*, *Acid Spitter*, *Spiked Hulk* rats).
-  - **Levels 4–6 · Neon Rooftops**: Rain-drenched alley fire escapes, neon catwalks, and the Clocktower Spire (*Winged Bat-Rats*).
-  - **Levels 7–10 · High Steel Towers**: Riveted steel girders, high-voltage spans, skyscraper cranes, Balloons, and the **Mutant Rat King** boss (*Bio-Static Blink Rats*).
-  - **Levels 11–14 · Sky & Clouds**: Sculpted cloud platforms, thunderhead ridges, Balloons, and Energy Bounce Orbs (*Storm-Cloud Puff Rats*).
-  - **Level 15 · Outer Space**: Lunar orbital plating with starfields, ringed planet, Earth curvature below, and the **Cosmic Rat Overlord** boss (*Astro-Rats*).
+  - **Levels 1–3 · Sewers** teach jumping, dashing, flood escapes and wall kicks before the Sewer Brute.
+  - **Levels 4–6 · Industrial Underground** introduce trains, conveyors and fan shafts leading to the Mechanized Rat.
+  - **Levels 7–9 · Above the City** take the cat from balloon jumps on neon roofs into containment labs and the fight with Experiment R-09.
+  - **Levels 10–12 · Launch Facility** connect the Gantry Defender, the windy launch tower and the Flight Commander in low gravity.
+  - **Levels 13–15 · Orbit** lead through a docking station and the Cosmic Hive to the Rat Emperor.
+- **Ascent sequences** follow your cat between stages with wall kicks, changing scenery and an elevation readout. Press Space, Enter or tap to skip.
 - **Predetermined Enemy Patrol & AI**: Ground and winged enemies follow safe, platform-computed patrol bounds (`patrol_min_x` / `patrol_max_x`) so they dynamically chase, telegraph, or charge without walking off ledges into gaps or hazards.
 - **Persistent Progression & Custom Controls**:
   - Auto-saves run state (current stage, collected fish treats, timer, deaths, and rats hunted) to `~/.config/cathunter/save.json`, supporting **Continue**, **New Game**, and **Delete Save**.
@@ -48,7 +49,7 @@ Designed with clean separation of concerns, zero external asset dependencies, an
 - **Desktop & Browser Cross-Platform**: Runs natively via SDL2 or compiles to WebAssembly via Pygbag ([main.py](main.py)), automatically switching persistence between local JSON files and browser `localStorage` ([storage.py](src/cathunter/storage.py)) and rendering virtual multi-touch controls ([touch.py](src/cathunter/touch.py)) on mobile browsers.
 - **Data-Driven Entities & Physics**: [entities.py](src/cathunter/entities.py) implements axis-separated AABB collision, corner correction, coyote/buffer timers, and table-driven enemy specifications (`RAT_SPECS`).
 - **Procedural Assets & Audio**: [sprites.py](src/cathunter/sprites.py) renders pixel-art character animations and props onto `480×270` virtual surfaces scaled cleanly to the window, and [sound.py](src/cathunter/sound.py) synthesizes retro sound effects directly via PCM wave generation (`array` + `math`).
-- **Automated Verification**: [test_mechanics.py](tests/test_mechanics.py) runs headless via `SDL_VIDEODRIVER=dummy` to validate physics invariants, enemy AI and route bounds, save/settings persistence, boss victory conditions, and a **BFS graph-reachability check** across all 15 level maps.
+- **Automated Verification**: [test_mechanics.py](tests/test_mechanics.py) validates physics, combat, persistence, and graph reachability across all 15 maps. [test_level_routes.py](tests/test_level_routes.py) replays movement inputs across all 15 stages with enemies disabled, checks fish collection and safe landings, exercises water retries, and checks every basin and moving platform track. See the [level design notes](docs/level-design.md) for the campaign audit and testing limits.
 
 ### Project Structure
 

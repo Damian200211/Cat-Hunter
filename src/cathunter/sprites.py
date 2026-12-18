@@ -985,6 +985,7 @@ def draw_tuxedo_cat(
     invuln_blink: bool = False,
     color_override: tuple[int, int, int] | None = None,
     skin: str = "tuxedo",
+    rim_light: bool = False,
 ) -> None:
     """Draw the expressive stray cat sprite onto `surface` at screen (x, y)."""
     if invuln_blink:
@@ -1140,6 +1141,9 @@ def draw_tuxedo_cat(
         draw_x = int(round(x + 6 - cw * 0.5))
         draw_y = int(round(y + 14 - ch * (22.0 / 24.0)))
 
+    if rim_light:
+        rim = pygame.mask.from_surface(canvas).to_surface(setcolor=(130, 187, 211), unsetcolor=None)
+        surface.blit(rim, (draw_x, draw_y - 1))
     surface.blit(canvas, (draw_x, draw_y))
 
 
@@ -1438,6 +1442,7 @@ def draw_mutated_rat(
     telegraph: bool = False,
     state: str = "walk",
     state_time: float = 0.0,
+    boss_stage: int = 0,
 ) -> None:
     """Draw one of the mutated rat enemy types or boss inspired by carysaurus rat sprites."""
     canvas = pygame.Surface((w + 14, h + 12), pygame.SRCALPHA)
@@ -1483,6 +1488,15 @@ def draw_mutated_rat(
 
     if kind == "rat_king":
         pal = dict(base_pal, tail=spine)
+        if not hurt_flash and boss_stage in (6, 9, 10, 12):
+            # Armor, exposed mutation and dorsal plates share the arena's colors.
+            armor, mutant, spine = {
+                6: ((110, 126, 153), (255, 161, 58), (244, 211, 144)),
+                9: ((116, 53, 121), (84, 255, 187), (250, 75, 157)),
+                10: ((170, 185, 201), (255, 85, 84), (255, 169, 70)),
+                12: ((88, 80, 169), (87, 234, 255), (230, 166, 255)),
+            }[boss_stage]
+            pal.update(fur=armor, tail=spine, fur_hi=tuple(min(255, c + 48) for c in armor))
         btop, sx, sy = _draw_rat_quadruped_base(
             canvas, ox, oy, w, h, pose, pal, ear_size=5, tail_thick=2, tusk=True, telegraph=telegraph
         )
@@ -1493,7 +1507,19 @@ def draw_mutated_rat(
             canvas.set_at((ox + 8, btop + 5), mutant_hi)
             pygame.draw.circle(canvas, outline, (ox + 16, btop + 5), 3)
             pygame.draw.circle(canvas, mutant, (ox + 16, btop + 5), 2)
-            _draw_crown(canvas, sx + 1, sy - 5, outline, COL_RAT_EYE)
+            if boss_stage in (6, 10):
+                pygame.draw.rect(canvas, outline, (sx - 6, sy - 5, 13, 6))
+                pygame.draw.rect(canvas, mutant, (sx - 5, sy - 4, 11, 3))
+                pygame.draw.line(canvas, (255, 249, 210), (sx - 4, sy - 4), (sx, sy - 4))
+                pygame.draw.rect(canvas, outline, (ox + 3, btop, 4, 10), 1)
+            elif boss_stage == 12:
+                pygame.draw.circle(canvas, mutant, (sx, sy + 1), 7, 1)
+                pygame.draw.line(canvas, (244, 252, 255), (sx - 3, sy - 5), (sx, sy - 5))
+            elif boss_stage == 9:
+                for j in range(3):
+                    pygame.draw.rect(canvas, mutant, (ox + 4 + 4 * j, btop - 3 - j, 2, 5))
+            else:
+                _draw_crown(canvas, sx + 1, sy - 5, outline, COL_RAT_EYE)
     elif kind == "rat_overlord":
         armor_dark = dark if hurt_flash else (48, 38, 78)
         armor_mid = fur if hurt_flash else (96, 80, 142)

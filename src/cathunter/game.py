@@ -11,7 +11,6 @@ import pygame
 
 from cathunter.constants import (
     BITE_BOUNCE_Y,
-    BIOME_STYLES,
     BOUNCE_SPEED_Y,
     CAT_SKINS,
     COL_CAT_PINK,
@@ -147,13 +146,12 @@ class Game:
         self.global_time = 0.0
 
         self.transition_timer = 0.0
-        self.transition_duration = 1.30
+        self.transition_duration = 2.65
         self.transition_swapped = False
         self.next_level_index = 0
-        self.transition_next_name = ""
-        self.transition_next_biome = ""
-        self.transition_prev_elev = ""
-        self.transition_next_elev = ""
+        self.transition_target = self.level
+        self.transition_source = self.level.biome
+        self.transition_origin = (0, 0)
 
         self._prev_jump = False
         self._prev_dash = False
@@ -402,10 +400,20 @@ class Game:
                 if col.following and not col.collected:
                     col.reset_to_home()
         elif hazard_reset:
-            self.player.reset_at_spawn(full_heal=False)
-            for td in self.level.tides:
-                td.reset_escape()
-            self._snap_camera()
+            self._return_to_checkpoint(full_heal=False)
+
+    def _return_to_checkpoint(self, full_heal: bool) -> None:
+        self.player.reset_at_spawn(full_heal=full_heal)
+        for tide in self.level.tides:
+            tide.reset()
+        for rat in self.level.rats:
+            if rat.arena_start is not None and rat.alive:
+                rat.engaged = False
+                rat.telegraph_timer = 0.0
+                rat.vx = rat.vy = 0.0
+                rat.y = rat.home_y
+        self.projectiles.clear()
+        self._snap_camera()
 
     def _handle_rat_defeat(self, rat) -> None:
         self.rats_hunted += 1
@@ -415,19 +423,19 @@ class Game:
         self._spawn_burst(rat.x + rat.w / 2, rat.y + rat.h / 2, COL_RAT_MUTANT, 14)
         self._spawn_burst(rat.x + rat.w / 2, rat.y + rat.h / 2, COL_RAT_SPINE, 6)
         if rat.kind == "rat_king":
-            self.floating_texts.append(FloatingText(rat.x, rat.y - 8, "RAT KING SLAIN!", COL_GOLD))
+            self.floating_texts.append(FloatingText(rat.x, rat.y - 8, f"{self.level.boss_name.upper()} DEFEATED!", COL_GOLD))
             self.sound.play("win")
         elif rat.kind == "rat_overlord":
-            self.floating_texts.append(FloatingText(rat.x - 10, rat.y - 10, "OVERLORD SLAIN!", COL_GOLD))
+            self.floating_texts.append(FloatingText(rat.x - 10, rat.y - 10, "EMPEROR DEFEATED!", COL_GOLD))
             self.sound.play("win")
 
     def _begin_level_transition(self, next_index: int) -> None:
         next_lvl = load_level(next_index)
         self.next_level_index = next_index
-        self.transition_next_name = next_lvl.name
-        self.transition_next_biome = BIOME_STYLES[next_lvl.biome]["label"]
-        self.transition_prev_elev = self.level.elevation_label
-        self.transition_next_elev = next_lvl.elevation_label
+        self.transition_target = next_lvl
+        self.transition_source = self.level.biome
+        self.transition_origin = (self.player.rect.centerx - self.cam_x, self.player.rect.bottom - self.cam_y)
+        self.shake_mag = 0.0
         self.transition_timer = 0.0
         self.transition_swapped = False
         self.state = "LEVEL_TRANSITION"
@@ -453,13 +461,19 @@ class Game:
         if not self.transition_swapped:
             self.load_stage(self.next_level_index)
             self.transition_swapped = True
+        if self.transition_timer >= self.transition_duration:
+            self.banner_timer = 0.0
         self._prev_jump = True
         self._prev_dash = True
         self._prev_attack = True
         self.state = "PLAYING"
 
     def _step_transition(self, dt: float) -> None:
+        previous = self.transition_timer
         self.transition_timer += dt
+        for beat, sound in ((.20, "walljump"), (.47, "walljump"), (.74, "crystal"), (.99, "land")):
+            if previous < beat * self.transition_duration <= self.transition_timer:
+                self.sound.play(sound)
         self.particles = [p for p in self.particles if p.update(dt)]
         self.afterimages = [a for a in self.afterimages if a.update(dt)]
         self.floating_texts = [t for t in self.floating_texts if t.update(dt)]
@@ -712,9 +726,7 @@ class Game:
         if self.respawn_timer > 0.0:
             self.respawn_timer -= dt
             if self.respawn_timer <= 0.0:
-                self.player.reset_at_spawn(full_heal=True)
-                self.projectiles.clear()
-                self._snap_camera()
+                self._return_to_checkpoint(full_heal=True)
             return
 
         pr_before = self.player.rect
@@ -1053,8 +1065,8 @@ class Game:
 
             self._draw_background(cx, cy)
             banner_rect = (
-                pygame.Rect((VIRTUAL_WIDTH - 336) // 2, 25, 336, 48)
-                if (self.banner_timer > 0.0 and self.state == "PLAYING")
+                pygame.Rect(0, 20, VIRTUAL_WIDTH, 54)
+                if (self.banner_timer > 0.0 or self.state != "PLAYING" or any(r.engaged and r.alive for r in self.level.rats))
                 else None
             )
             draw_level_tiles(
@@ -1101,7 +1113,8 @@ class Game:
             ):
                 for ent in entity_list:
                     ent.draw(self.canvas, cx, cy)
-            self.player.draw(self.canvas, cx, cy)
+            if self.state != "LEVEL_TRANSITION":
+                self.player.draw(self.canvas, cx, cy)
             for td in self.level.tides:
                 td.draw(self.canvas, cx, cy, self.global_time)
             for part in self.particles:
@@ -1117,7 +1130,21 @@ class Game:
                     shadow_offset=1,
                 )
 
-            draw_hud(self.canvas, self, NUM_LEVELS)
+            if self.state != "LEVEL_TRANSITION":
+                draw_hud(self.canvas, self, NUM_LEVELS)
+
+            if self.state == "PLAYING" and self.banner_timer <= 0.0:
+                for td in self.level.tides:
+                    if not td.is_escape or not td.triggered or not (td.x - VIRTUAL_WIDTH < cx < td.x + td.w):
+                        continue
+                    remaining = max(0.0, td.start_delay - td.elapsed)
+                    if remaining > 0.0:
+                        message = f"WATER RISES IN {math.ceil(remaining)} - CLIMB THE LEDGES!"
+                    elif td.current_y > td.y_high:
+                        message = "WATER RISING - UPPER LEDGES STAY SAFE"
+                    else:
+                        message = "HIGH WATER - UPPER LEDGES STAY SAFE"
+                    draw_text_pop(self.canvas, message, self.font_sm, COL_GOLD, VIRTUAL_WIDTH // 2, 46, shadow_offset=1)
 
             if self.state == "PLAYING" and self.touch.should_show(self.settings.touch_mode):
                 self.touch.draw(self.canvas, self.font_sm, self.player.has_dash)
@@ -1151,7 +1178,7 @@ class Game:
                     self.canvas,
                     self.font_lg,
                     self.font_md,
-                    "EARTH SAVED! SPACE OVERLORD DEFEATED!",
+                    "RAT EMPEROR DEFEATED!",
                     [
                         ("Sewers -> Subway -> City -> Launch -> Space", COL_DASH_READY),
                         (f"Clear Time : {mins:02d}:{secs:04.1f}   |   Hunter Rank: {rank}", COL_UI_TEXT),
