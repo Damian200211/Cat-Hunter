@@ -250,6 +250,12 @@ LOADER_MARKUP = r"""
         }
 
         const isMobile = (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || ("ontouchstart" in window);
+        if (window.config) {
+            window.config.user_canvas_managed = 1;
+            window.config.gui_divider = 1;
+        }
+
+        const getFullscreenEl = () => document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement;
 
         const fitCanvas = () => {
             const canvas = document.getElementById("canvas");
@@ -260,19 +266,27 @@ LOADER_MARKUP = r"""
             }
             const vw = Math.max(1, (window.visualViewport && window.visualViewport.width) || window.innerWidth);
             const vh = Math.max(1, (window.visualViewport && window.visualViewport.height) || window.innerHeight);
-            const ar = 16 / 9;
+
             let w = vw;
-            let h = Math.floor(w / ar);
-            if (h > vh) {
-                h = vh;
-                w = Math.floor(h * ar);
+            let h = vh;
+            if (!isMobile || vh > vw || (vw / vh) > 2.6) {
+                const ar = 16 / 9;
+                h = Math.floor(w / ar);
+                if (h > vh) {
+                    h = vh;
+                    w = Math.floor(h * ar);
+                }
             }
-            canvas.style.width = w + "px";
-            canvas.style.height = h + "px";
+            canvas.style.width = Math.round(w) + "px";
+            canvas.style.height = Math.round(h) + "px";
 
             if (rotatePill) {
                 const gameStarted = loader.style.display === "none" || loader.classList.contains("fade-out");
-                if (gameStarted && isMobile && vh > vw) {
+                const root = document.documentElement;
+                const canFs = Boolean(root.requestFullscreen || root.webkitRequestFullscreen || root.mozRequestFullScreen);
+                const inFs = Boolean(getFullscreenEl());
+                if (gameStarted && isMobile && (vh > vw || (canFs && !inFs))) {
+                    rotatePill.textContent = vh > vw ? "Rotate sideways • Tap for Fullscreen" : "Tap for Fullscreen";
                     rotatePill.classList.add("visible");
                 } else {
                     rotatePill.classList.remove("visible");
@@ -289,13 +303,14 @@ LOADER_MARKUP = r"""
                     Promise.resolve(screen.orientation.lock("landscape")).catch(() => {});
                 }
             };
-            if (reqFs && !document.fullscreenElement && !document.webkitFullscreenElement) {
+            if (reqFs && !getFullscreenEl()) {
                 try {
                     const res = reqFs.call(root, { navigationUI: "hide" });
                     if (res && typeof res.then === "function") {
                         res.then(() => {
                             tryLockLandscape();
-                            setTimeout(fitCanvas, 120);
+                            setTimeout(fitCanvas, 100);
+                            setTimeout(fitCanvas, 280);
                         }).catch(() => { tryLockLandscape(); });
                     } else {
                         tryLockLandscape();
@@ -311,21 +326,24 @@ LOADER_MARKUP = r"""
 
         window.addEventListener("resize", fitCanvas);
         window.addEventListener("orientationchange", () => {
-            setTimeout(fitCanvas, 100);
-            setTimeout(fitCanvas, 320);
+            setTimeout(fitCanvas, 80);
+            setTimeout(fitCanvas, 260);
+            setTimeout(fitCanvas, 500);
         });
         document.addEventListener("fullscreenchange", () => setTimeout(fitCanvas, 80));
+        document.addEventListener("webkitfullscreenchange", () => setTimeout(fitCanvas, 80));
         if (window.visualViewport) {
             window.visualViewport.addEventListener("resize", fitCanvas);
         }
         if (isMobile) {
-            const onFirstGesture = () => {
-                enterFullscreenLandscape();
-                document.removeEventListener("touchend", onFirstGesture);
-                document.removeEventListener("click", onFirstGesture);
+            const onMobileGesture = () => {
+                if (!getFullscreenEl()) {
+                    enterFullscreenLandscape();
+                }
             };
-            document.addEventListener("touchend", onFirstGesture, { passive: true });
-            document.addEventListener("click", onFirstGesture, { passive: true });
+            window.addEventListener("touchend", onMobileGesture, { capture: true, passive: true });
+            window.addEventListener("pointerup", onMobileGesture, { capture: true, passive: true });
+            window.addEventListener("click", onMobileGesture, { capture: true, passive: true });
             if (rotatePill) {
                 rotatePill.addEventListener("click", (e) => {
                     e.stopPropagation();

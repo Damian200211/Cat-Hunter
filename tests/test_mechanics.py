@@ -708,6 +708,7 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertIn("orientation.lock", result)
         self.assertIn("orientationchange", result)
         self.assertIn("fitCanvas", result)
+        self.assertIn("capture: true", result)
         self.assertIn('id="infobox"', result)
         # Ensure canvas/infobox are queried dynamically inside callbacks (never null before body parses)
         tick_idx = result.index("setInterval(")
