@@ -227,7 +227,7 @@ LOADER_MARKUP = r"""
                 <a class="ch-btn" href="?-i">Debug Console</a>
             </div>
             <div class="ch-tips">
-                <div><strong>Desktop:</strong> Arrows / WASD &bull; Space Jump &bull; X Dash &bull; Shift Climb</div>
+                <div><strong>Desktop:</strong> Arrows / WASD &bull; Space Jump &bull; X Dash &bull; C Bite &bull; Shift Climb</div>
                 <div><strong>Mobile:</strong> Tap anywhere to activate virtual D-pad &amp; buttons</div>
             </div>
         </div>
@@ -237,6 +237,79 @@ LOADER_MARKUP = r"""
 
     <script>
     (() => {
+        let audioCtx = null;
+        let noiseBuf = null;
+        const resumeKnownCtx = (ctx) => {
+            if (ctx && typeof ctx.resume === "function" && ctx.state === "suspended") {
+                Promise.resolve(ctx.resume()).catch(() => {});
+            }
+        };
+        window.__cathunterUnlockAudio = () => {
+            try {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC && !audioCtx) {
+                    audioCtx = new AC();
+                }
+                if (audioCtx) {
+                    resumeKnownCtx(audioCtx);
+                    const b = audioCtx.createBuffer(1, 1, 22050);
+                    const s = audioCtx.createBufferSource();
+                    s.buffer = b;
+                    s.connect(audioCtx.destination);
+                    s.start(0);
+                }
+                if (window.SDL2) resumeKnownCtx(window.SDL2.audioContext);
+                if (window.Module && window.Module.SDL2) resumeKnownCtx(window.Module.SDL2.audioContext);
+            } catch (_) {}
+            return Boolean(audioCtx);
+        };
+        window.__cathunterPlaySfx = (dur, fStart, fEnd, wave, vol) => {
+            try {
+                if (!audioCtx && !window.__cathunterUnlockAudio()) return false;
+                resumeKnownCtx(audioCtx);
+                const now = audioCtx.currentTime;
+                const d = Math.max(0.02, Number(dur) || 0.1);
+                const v = Math.max(0.01, Math.min(0.6, (Number(vol) || 0.2) * 0.9));
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(v, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + d);
+                gain.connect(audioCtx.destination);
+                if (wave === "noise") {
+                    if (!noiseBuf || noiseBuf.sampleRate !== audioCtx.sampleRate) {
+                        const len = Math.max(1, Math.floor(audioCtx.sampleRate * 0.25));
+                        noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+                        const ch = noiseBuf.getChannelData(0);
+                        for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+                    }
+                    const src = audioCtx.createBufferSource();
+                    src.buffer = noiseBuf;
+                    const filt = audioCtx.createBiquadFilter();
+                    filt.type = "bandpass";
+                    filt.frequency.setValueAtTime(Math.max(80, Number(fStart) || 300), now);
+                    filt.frequency.linearRampToValueAtTime(Math.max(60, Number(fEnd) || 120), now + d);
+                    src.connect(filt);
+                    filt.connect(gain);
+                    src.start(now);
+                    src.stop(now + d);
+                } else {
+                    const osc = audioCtx.createOscillator();
+                    osc.type = (wave === "square" || wave === "triangle" || wave === "sine") ? wave : "square";
+                    osc.frequency.setValueAtTime(Math.max(40, Number(fStart) || 220), now);
+                    osc.frequency.linearRampToValueAtTime(Math.max(40, Number(fEnd) || 220), now + d);
+                    osc.connect(gain);
+                    osc.start(now);
+                    osc.stop(now + d);
+                }
+                return true;
+            } catch (_) {
+                return false;
+            }
+        };
+        const unlockAudio = () => { window.__cathunterUnlockAudio(); };
+        ["touchstart", "touchend", "pointerdown", "mousedown", "keydown"].forEach((ev) => {
+            window.addEventListener(ev, unlockAudio, { capture: true, passive: true });
+        });
+
         const loader = document.getElementById("cathunter-loader");
         const statusEl = document.getElementById("ch-status");
         const hintEl = document.getElementById("ch-hint");

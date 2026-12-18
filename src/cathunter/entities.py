@@ -1238,6 +1238,8 @@ class Player:
                 else:
                     self.vy = 0.0
                     self.stamina = max(0.0, self.stamina - CLIMB_HOLD_COST * dt)
+                if self.stamina <= 0.0:
+                    self.climbing = False
             else:
                 self.climbing = False
 

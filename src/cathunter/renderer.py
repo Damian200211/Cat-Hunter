@@ -562,18 +562,35 @@ def draw_level_transition(canvas: pygame.Surface, game, total_levels: int) -> No
         canvas.blit(card, ((VIRTUAL_WIDTH - 324) // 2 + 12, (VIRTUAL_HEIGHT - 80) // 2))
 
 
+def overlay_button_rect(index: int) -> pygame.Rect:
+    """Return the virtual-screen hit rect for Pause menu option `index`."""
+    return pygame.Rect(100, 92 + index * 27, 280, 22)
+
+
 def draw_overlay(
     canvas: pygame.Surface,
     font_lg: pygame.font.Font,
     font_md: pygame.font.Font,
     heading: str,
     lines: list[tuple[str, tuple[int, int, int]]],
+    selected_idx: int | None = None,
+    button_mode: bool = False,
 ) -> None:
     """Draw a dimmed modal overlay for Pause and Victory screens."""
     dim = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT), pygame.SRCALPHA)
-    dim.fill((8, 10, 18, 200))
+    dim.fill((8, 10, 18, 210))
     canvas.blit(dim, (0, 0))
     cx = VIRTUAL_WIDTH // 2
-    draw_text_pop(canvas, heading, font_lg, COL_GOLD, cx, 52, shadow_offset=2)
+    draw_text_pop(canvas, heading, font_lg, COL_GOLD, cx, 46 if button_mode else 52, shadow_offset=2)
     for i, (txt, col) in enumerate(lines):
-        draw_text_pop(canvas, txt, font_md, col, cx, 96 + i * 20, shadow_offset=1)
+        if button_mode:
+            rect = overlay_button_rect(i)
+            selected = i == selected_idx
+            btn = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
+            btn.fill((22, 34, 66, 235) if selected else (12, 16, 32, 215))
+            pygame.draw.rect(btn, COL_GOLD if selected else (75, 110, 155), (0, 0, rect.w, rect.h), 2 if selected else 1)
+            canvas.blit(btn, (rect.x, rect.y))
+            label = f"> {txt} <" if selected else txt
+            draw_text_pop(canvas, label, font_md, COL_GOLD if selected else col, cx, rect.y + 3, shadow_offset=1)
+        else:
+            draw_text_pop(canvas, txt, font_md, col, cx, 96 + i * 20, shadow_offset=1)

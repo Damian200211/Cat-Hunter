@@ -524,7 +524,7 @@ class TestCatHunterMechanics(unittest.TestCase):
                 self.assertTrue(reachable, f"Level {idx + 1} target {ch} at ({tx},{ty}) unreachable!")
 
     def test_reduced_stamina_and_land_climb_dash_animations(self) -> None:
-        self.assertLessEqual(MAX_STAMINA, 35.0)
+        self.assertLessEqual(MAX_STAMINA, 18.0)
         floor = [pygame.Rect(0, 160, 200, 16)]
         wall = [pygame.Rect(100, 0, 16, 160)]
         solids = floor + wall
@@ -538,14 +538,18 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertGreater(p.land_timer, 0.0)
         self.assertEqual(p._current_anim_state(), "land")
 
-        # 2. Active climbing uses climb_move and depletes reduced stamina faster (~1.5s)
+        # 2. Active climbing uses climb_move and depletes halved stamina quickly (~0.35s)
         p2 = Player(88, 120)
         for _ in range(5):
             p2.update(1 / 60, InputState(move_x=1, move_y=-1, grab_held=True), solids, particles, afterimages)
         self.assertEqual(p2._current_anim_state(), "climb_move")
-        for _ in range(100):
+        depleted = False
+        for _ in range(30):
             p2.update(1 / 60, InputState(move_x=1, move_y=-1, grab_held=True), solids, particles, afterimages)
-        self.assertEqual(p2.stamina, 0.0)
+            if p2.stamina == 0.0:
+                depleted = True
+                break
+        self.assertTrue(depleted)
         self.assertFalse(p2.climbing)
 
         # 3. Directional dash states
@@ -873,6 +877,8 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertNotIn("(vw / vh) > 2.6", result)
         self.assertNotIn("Tap for Fullscreen", result)
         self.assertIn("Rotate horizontally for fullscreen", result)
+        self.assertIn("__cathunterUnlockAudio", result)
+        self.assertIn("__cathunterPlaySfx", result)
         self.assertIn("capture: true", result)
         self.assertIn('id="infobox"', result)
         # Ensure canvas/infobox are queried dynamically inside callbacks (never null before body parses)
@@ -1206,6 +1212,80 @@ class TestCatHunterMechanics(unittest.TestCase):
             start_cam_y = game.cam_y
             game.step(1 / 60, InputState(jump_pressed=True))
             self.assertLess(abs(game.cam_y - start_cam_y), 3.0)
+
+    def test_pause_menu_touch_and_keyboard_plus_web_audio_unlock(self) -> None:
+        import types
+        from cathunter.renderer import overlay_button_rect
+
+        # 1. Stamina halved again to 16.25
+        self.assertAlmostEqual(MAX_STAMINA, 16.25, places=3)
+
+        # 2. WebAudio bridge unlocks and plays SFX on emscripten user gesture
+        played_calls: list[tuple] = []
+        unlocked_calls: list[bool] = []
+        fake_win = types.SimpleNamespace(
+            __cathunterUnlockAudio=lambda: unlocked_calls.append(True) or True,
+            __cathunterPlaySfx=lambda *args: played_calls.append(args) or True,
+        )
+        fake_platform = types.SimpleNamespace(window=fake_win)
+        with (
+            mock.patch("cathunter.sound.sys.platform", "emscripten"),
+            mock.patch.dict("sys.modules", {"platform": fake_platform}),
+        ):
+            web_snd = SoundManager(enabled=True)
+            self.assertFalse(web_snd.enabled)
+            web_snd.ensure_initialized()
+            self.assertTrue(web_snd.enabled)
+            self.assertEqual(len(unlocked_calls), 1)
+            web_snd.play("bite")
+            web_snd.play("jump")
+            self.assertEqual(len(played_calls), 2)
+
+        # 3. Every Pause Menu option works via both touch tap and keyboard
+        with tempfile.TemporaryDirectory() as tmp:
+            game = self._make_game(tmp)
+            game.start_new_game()
+            game.render()
+
+            def tap_pt(pt: tuple[float, float]) -> None:
+                game.handle_event(
+                    pygame.event.Event(
+                        pygame.FINGERDOWN,
+                        finger_id=99,
+                        x=pt[0] / VIRTUAL_WIDTH,
+                        y=pt[1] / VIRTUAL_HEIGHT,
+                    )
+                )
+                game.handle_event(pygame.event.Event(pygame.FINGERUP, finger_id=99))
+
+            # Resume button (idx 0)
+            game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+            self.assertEqual(game.state, "PAUSED")
+            tap_pt(overlay_button_rect(0).center)
+            self.assertEqual(game.state, "PLAYING")
+
+            # Settings button (idx 1) -> returns to PAUSED on Escape
+            game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+            tap_pt(overlay_button_rect(1).center)
+            self.assertEqual(game.state, "SETTINGS")
+            game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+            self.assertEqual(game.state, "PAUSED")
+
+            # Restart button (idx 2)
+            prev_deaths = game.deaths
+            tap_pt(overlay_button_rect(2).center)
+            self.assertEqual(game.state, "PLAYING")
+            self.assertEqual(game.deaths, prev_deaths + 1)
+
+            # Mute button (idx 3) + Up/Down Enter navigation
+            game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+            was_muted = game.settings.muted
+            tap_pt(overlay_button_rect(3).center)
+            self.assertEqual(game.settings.muted, not was_muted)
+            game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN))
+            self.assertEqual(game.pause_menu_index, 4)
+            game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
+            self.assertEqual(game.state, "TITLE")
 
 
 if __name__ == "__main__":

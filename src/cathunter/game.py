@@ -44,6 +44,7 @@ from cathunter.renderer import (
     draw_text_outlined,
     draw_text_pop,
     draw_title_ledge,
+    overlay_button_rect,
 )
 from cathunter.savegame import SaveData, SaveManager
 from cathunter.settings import ACTION_LABELS, SettingsManager
@@ -104,6 +105,7 @@ class Game:
         self.state = "TITLE"  # TITLE | SETTINGS | PLAYING | PAUSED | LEVEL_TRANSITION | VICTORY
         self.title_menu_index = 0
         self.confirm_delete_save = False
+        self.pause_menu_index = 0
         self.settings_index = 0
         self.settings_listening = False
         self.settings_return_state = "TITLE"
@@ -882,18 +884,21 @@ class Game:
             if self.state == "LEVEL_TRANSITION":
                 draw_level_transition(self.canvas, self, NUM_LEVELS)
             elif self.state == "PAUSED":
+                sfx_label = "OFF" if self.settings.muted else "ON"
                 draw_overlay(
                     self.canvas,
                     self.font_lg,
                     self.font_md,
                     "PAUSED",
                     [
-                        ("ESC / P : Resume", COL_UI_TEXT),
-                        ("S       : Settings (Keybinds)", COL_DASH_READY),
-                        ("R       : Restart Stage", COL_UI_TEXT),
-                        ("M       : Mute / Unmute SFX", COL_UI_TEXT),
-                        ("Q       : Quit to Title", COL_CAT_WHITE),
+                        ("Resume Game (ESC/P)", COL_UI_TEXT),
+                        ("Settings / Keybinds (S)", COL_DASH_READY),
+                        ("Restart Stage (R)", COL_UI_TEXT),
+                        (f"Sound Effects: {sfx_label} (M)", COL_GOLD),
+                        ("Save & Quit to Title (Q)", COL_CAT_WHITE),
                     ],
+                    selected_idx=self.pause_menu_index,
+                    button_mode=True,
                 )
             elif self.state == "VICTORY":
                 mins = int(self.run_time // 60)
@@ -1029,31 +1034,37 @@ class Game:
         elif self.state == "PLAYING" and self.touch.should_show(self.settings.touch_mode):
             if RECT_PAUSE.collidepoint(tx, ty):
                 self.touch.clear()
+                self.pause_menu_index = 0
                 self.state = "PAUSED"
             elif RECT_RESTART.collidepoint(tx, ty):
                 self.touch.clear()
                 self.restart_current_stage()
         elif self.state == "PAUSED":
-            actions = [
-                lambda: setattr(self, "state", "PLAYING"),
-                lambda: self._open_settings("PAUSED"),
-                lambda: (setattr(self, "state", "PLAYING"), self.restart_current_stage()),
-                self._toggle_mute,
-                lambda: (
-                    self._write_save(),
-                    setattr(self, "title_menu_index", 0),
-                    setattr(self, "confirm_delete_save", False),
-                    setattr(self, "state", "TITLE"),
-                ),
-            ]
-            for idx, fn in enumerate(actions):
-                if pygame.Rect(110, 92 + idx * 20, 260, 18).collidepoint(tx, ty):
-                    fn()
+            for idx in range(5):
+                if overlay_button_rect(idx).collidepoint(tx, ty):
+                    self.pause_menu_index = idx
+                    self._activate_pause_option(idx)
                     return
         elif self.state == "LEVEL_TRANSITION":
             self._finish_level_transition()
         elif self.state == "VICTORY":
             self.start_new_game()
+
+    def _activate_pause_option(self, idx: int) -> None:
+        if idx == 0:
+            self.state = "PLAYING"
+        elif idx == 1:
+            self._open_settings("PAUSED")
+        elif idx == 2:
+            self.state = "PLAYING"
+            self.restart_current_stage()
+        elif idx == 3:
+            self._toggle_mute()
+        elif idx == 4:
+            self._write_save()
+            self.title_menu_index = 0
+            self.confirm_delete_save = False
+            self.state = "TITLE"
 
     def handle_event(self, event: pygame.event.Event) -> bool:
         """Handle a single pygame event. Returns False if the game should quit."""
@@ -1080,26 +1091,29 @@ class Game:
         elif self.state == "PLAYING":
             if self.settings.matches_event_key(event.key, "pause") or event.key == pygame.K_ESCAPE:
                 self.touch.clear()
+                self.pause_menu_index = 0
                 self.state = "PAUSED"
             elif self.settings.matches_event_key(event.key, "restart"):
                 self.restart_current_stage()
             elif event.key == pygame.K_m:
                 self._toggle_mute()
         elif self.state == "PAUSED":
-            if self.settings.matches_event_key(event.key, "pause") or event.key in (pygame.K_ESCAPE, pygame.K_p):
-                self.state = "PLAYING"
+            if event.key == pygame.K_UP:
+                self.pause_menu_index = (self.pause_menu_index - 1) % 5
+            elif event.key == pygame.K_DOWN:
+                self.pause_menu_index = (self.pause_menu_index + 1) % 5
+            elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                self._activate_pause_option(self.pause_menu_index)
+            elif self.settings.matches_event_key(event.key, "pause") or event.key in (pygame.K_ESCAPE, pygame.K_p):
+                self._activate_pause_option(0)
             elif event.key == pygame.K_s:
-                self._open_settings("PAUSED")
+                self._activate_pause_option(1)
             elif self.settings.matches_event_key(event.key, "restart") or event.key == pygame.K_r:
-                self.state = "PLAYING"
-                self.restart_current_stage()
+                self._activate_pause_option(2)
             elif event.key == pygame.K_m:
-                self._toggle_mute()
+                self._activate_pause_option(3)
             elif event.key == pygame.K_q:
-                self._write_save()
-                self.title_menu_index = 0
-                self.confirm_delete_save = False
-                self.state = "TITLE"
+                self._activate_pause_option(4)
         elif self.state == "LEVEL_TRANSITION" and event.key in (pygame.K_SPACE, pygame.K_RETURN):
             self._finish_level_transition()
         elif self.state == "VICTORY":
