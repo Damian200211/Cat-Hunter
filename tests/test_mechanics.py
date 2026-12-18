@@ -1373,6 +1373,89 @@ class TestCatHunterMechanics(unittest.TestCase):
             self.assertEqual(game.state, "PLAYING")
             self.assertEqual(game.level_index, 4)
 
+    def test_feline_movement_animation_states_and_frames(self) -> None:
+        from cathunter.sprites import _ANIM_SEQUENCES, _HEAD_VARIANTS
+
+        # Every head and body grid row must match the 28-px sprite width cleanly
+        for name, rows in _HEAD_VARIANTS.items():
+            self.assertTrue(all(len(r) == 28 for r in rows), f"Head {name} row width != 28")
+        for seq_name, (_fps, frames) in _ANIM_SEQUENCES.items():
+            self.assertGreater(len(frames), 0, seq_name)
+            for _ox, _oy, head_key, rows in frames:
+                self.assertIn(head_key, _HEAD_VARIANTS)
+                self.assertEqual(len(rows), 13, f"Sequence {seq_name} expected 13 rows")
+                self.assertTrue(all(len(r) == 28 for r in rows), f"Sequence {seq_name} row width != 28")
+
+        # Multi-frame sequences render distinct motion silhouettes across time
+        for st, t0, t1 in (
+            ("idle", 0.0, 0.55),
+            ("walk", 0.0, 0.25),
+            ("prowl", 0.0, 0.30),
+            ("run", 0.0, 0.14),
+            ("sit_trans", 0.0, 0.22),
+            ("jump", 0.0, 0.12),
+            ("fall", 0.0, 0.10),
+        ):
+            s0 = pygame.Surface((40, 32), pygame.SRCALPHA)
+            s1 = pygame.Surface((40, 32), pygame.SRCALPHA)
+            draw_tuxedo_cat(s0, 14, 10, 1, True, st, t0)
+            draw_tuxedo_cat(s1, 14, 10, 1, True, st, t1)
+            self.assertNotEqual(
+                pygame.image.tobytes(s0, "RGBA"),
+                pygame.image.tobytes(s1, "RGBA"),
+                f"Expected animated frame change for state {st!r}",
+            )
+
+        # Player state progression: idle -> sit_trans -> sit, walk -> run, prowl/crouch, jump -> apex -> fall -> wall_slide
+        solids = [pygame.Rect(0, 160, 480, 32), pygame.Rect(300, 0, 16, 192)]
+        p = Player(40, 146)
+        particles: list = []
+        afterimages: list = []
+        for _ in range(10):
+            p.update(1 / 60, InputState(), solids, particles, afterimages)
+        self.assertEqual(p._current_anim_state(), "idle")
+
+        for _ in range(66):  # >1.10s -> sit_trans
+            p.update(1 / 60, InputState(), solids, particles, afterimages)
+        self.assertEqual(p._current_anim_state(), "sit_trans")
+
+        for _ in range(25):  # >1.45s -> sit
+            p.update(1 / 60, InputState(), solids, particles, afterimages)
+        self.assertEqual(p._current_anim_state(), "sit")
+
+        # Crouch & Head-Low Prowl when holding down on solid ground
+        p.update(1 / 60, InputState(move_y=1), solids, particles, afterimages)
+        self.assertEqual(p._current_anim_state(), "crouch")
+        p.update(1 / 60, InputState(move_x=1, move_y=1), solids, particles, afterimages)
+        self.assertEqual(p._current_anim_state(), "prowl")
+
+        # Walk -> Sprint transition
+        p.update(1 / 60, InputState(move_x=1), solids, particles, afterimages)
+        self.assertEqual(p._current_anim_state(), "walk")
+        for _ in range(15):
+            p.update(1 / 60, InputState(move_x=1), solids, particles, afterimages)
+        self.assertEqual(p._current_anim_state(), "run")
+
+        # Jump rise -> apex -> fall -> wall_slide
+        p.update(1 / 60, InputState(move_x=1, jump_pressed=True, jump_held=True), solids, particles, afterimages)
+        self.assertEqual(p._current_anim_state(), "jump")
+        saw_apex = saw_fall = False
+        for _ in range(45):
+            p.update(1 / 60, InputState(move_x=1, jump_held=True), solids, particles, afterimages)
+            st = p._current_anim_state()
+            if st == "jump_apex":
+                saw_apex = True
+            elif st == "fall":
+                saw_fall = True
+                break
+        self.assertTrue(saw_apex and saw_fall)
+
+        pw = Player(288, 60)
+        pw.on_ground = False
+        pw.vy = 20.0
+        pw.update(1 / 60, InputState(move_x=1), solids, particles, afterimages)
+        self.assertEqual(pw._current_anim_state(), "wall_slide")
+
 
 if __name__ == "__main__":
     unittest.main()

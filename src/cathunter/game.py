@@ -780,27 +780,38 @@ class Game:
         draw_title_ledge(self.canvas, self._preview_level.biome, ledge_x, ledge_y, ledge_w)
         draw_cat_bed(self.canvas, 294, ledge_y - 9)
 
-        cycle = self.global_time % 14.0
+        cycle = self.global_time % 16.0
         cat_y = float(ledge_y - 14)
-        if cycle < 2.0:
-            cat_x, cat_facing, cat_state = 302.0 + (214.0 - 302.0) * (cycle / 2.0), -1, "run"
+        cat_anim_t = self.global_time
+        if cycle < 2.2:
+            cat_x, cat_facing, cat_state = 302.0 + (214.0 - 302.0) * (cycle / 2.2), -1, "walk"
         elif cycle < 3.0:
             cat_x, cat_facing, cat_state = 214.0, -1, "idle"
-        elif cycle < 4.6:
-            cat_x, cat_facing, cat_state = 214.0 + (154.0 - 214.0) * ((cycle - 3.0) / 1.6), -1, "run"
-        elif cycle < 5.4:
+        elif cycle < 3.35:
+            cat_x, cat_facing, cat_state = 214.0, -1, "sit_trans"
+            cat_anim_t = cycle - 3.0
+        elif cycle < 4.5:
+            cat_x, cat_facing, cat_state = 214.0, -1, "sit"
+        elif cycle < 6.0:
+            cat_x, cat_facing, cat_state = 214.0 + (154.0 - 214.0) * ((cycle - 4.5) / 1.5), -1, "prowl"
+        elif cycle < 6.8:
             cat_x, cat_facing, cat_state = 154.0, 1, "idle"
-        elif cycle < 8.6:
-            cat_x, cat_facing, cat_state = 154.0 + (302.0 - 154.0) * ((cycle - 5.4) / 3.2), 1, "run"
-        elif cycle < 13.0:
+        elif cycle < 9.2:
+            cat_x, cat_facing, cat_state = 154.0 + (302.0 - 154.0) * ((cycle - 6.8) / 2.4), 1, "run"
+        elif cycle < 9.55:
+            cat_x, cat_facing, cat_state = 302.0, -1, "sit_trans"
+            cat_anim_t = cycle - 9.2
+        elif cycle < 10.6:
+            cat_x, cat_facing, cat_state = 302.0, -1, "sit"
+        elif cycle < 14.8:
             cat_x, cat_y, cat_facing, cat_state = 302.0, float(ledge_y - 13), -1, "sleep"
         else:
             cat_x, cat_facing, cat_state = 302.0, -1, "idle"
 
-        draw_tuxedo_cat(self.canvas, cat_x, cat_y, cat_facing, True, cat_state, self.global_time, skin=self.selected_skin)
+        draw_tuxedo_cat(self.canvas, cat_x, cat_y, cat_facing, True, cat_state, cat_anim_t, skin=self.selected_skin)
 
         if cat_state == "sleep":
-            sleep_elapsed = cycle - 8.6
+            sleep_elapsed = cycle - 10.6
             for i in range(2):
                 zt = (sleep_elapsed + i * 0.9) % 1.8
                 zx = int(round(cat_x + 4 + math.sin(zt * 3.0) * 3))

@@ -1048,6 +1048,8 @@ class Player:
         self.squash_x = 1.0
         self.squash_y = 1.0
         self.land_timer = 0.0
+        self.idle_time = 0.0
+        self.crouching = False
         self.afterimage_timer = 0.0
         self.wall_dust_timer = 0.0
         self.step_fx_timer = 0.0
@@ -1114,6 +1116,8 @@ class Player:
         self.squash_x = 1.0
         self.squash_y = 1.0
         self.land_timer = 0.0
+        self.idle_time = 0.0
+        self.crouching = False
         self.step_fx_timer = 0.0
         self.drop_through_timer = 0.0
         if full_heal:
@@ -1585,6 +1589,26 @@ class Player:
             events["land"] = max(1.0, pre_land_vy)
             self._spawn_dust(particles, 10 if pre_land_vy >= SLAM_SPEED_Y * 0.8 else (8 if hard_land else 5))
 
+        self.crouching = bool(
+            self.on_ground
+            and inp.move_y > 0
+            and not self.is_dashing
+            and not self.is_biting
+            and not self.climbing
+        )
+        if (
+            self.on_ground
+            and abs(self.vx) <= 12.0
+            and not self.is_dashing
+            and not self.is_biting
+            and not self.climbing
+            and self.land_timer <= 0.0
+            and not self.crouching
+        ):
+            self.idle_time += dt
+        else:
+            self.idle_time = 0.0
+
         return events
 
     def _move_x(self, amount: float, solids: list[pygame.Rect]) -> None:
@@ -1669,13 +1693,23 @@ class Player:
         if self.climbing:
             return "climb_move" if abs(self.vy) > 5.0 else "climb"
         if self.wall_dir != 0 and not self.on_ground and self.vy > 0:
-            return "climb"
+            return "wall_slide"
         if not self.on_ground:
+            if abs(self.vy) <= HALF_GRAVITY_APEX_THRESHOLD:
+                return "jump_apex"
             return "jump" if self.vy < 0 else "fall"
         if self.land_timer > 0.0:
             return "land"
-        if abs(self.vx) > 12.0:
+        if self.crouching:
+            return "prowl" if abs(self.vx) > 12.0 else "crouch"
+        if abs(self.vx) > 86.0:
             return "run"
+        if abs(self.vx) > 12.0:
+            return "walk"
+        if self.idle_time >= 1.45:
+            return "sit"
+        if self.idle_time >= 1.10:
+            return "sit_trans"
         return "idle"
 
     def bounce(self, speed_y: float = BOUNCE_SPEED_Y, refill: bool = True) -> None:
@@ -1712,14 +1746,20 @@ class Player:
         if self.dead:
             return
         blink = self.invuln_timer > 0.0 and int(self.invuln_timer * 18) % 2 == 0
+        state = self._current_anim_state()
+        anim_t = self.anim_time
+        if state == "sit_trans":
+            anim_t = max(0.0, self.idle_time - 1.10)
+        elif state == "land":
+            anim_t = max(0.0, 0.13 - self.land_timer)
         draw_tuxedo_cat(
             surface,
             self.x - cam_x,
             self.y - cam_y,
             self.facing,
             self.has_dash,
-            self._current_anim_state(),
-            self.anim_time,
+            state,
+            anim_t,
             squash_x=self.squash_x,
             squash_y=self.squash_y,
             stamina_low=self.stamina < self.max_stamina * 0.3,
