@@ -69,6 +69,7 @@ class SoundManager:
         self.sounds["jump"] = self._synth(0.11, 240.0, 520.0, "square", 0.16)
         self.sounds["walljump"] = self._synth(0.12, 310.0, 620.0, "square", 0.17)
         self.sounds["dash"] = self._synth(0.15, 580.0, 140.0, "noise", 0.22)
+        self.sounds["bite"] = self._synth(0.095, 440.0, 140.0, "square", 0.20)
         self.sounds["crystal"] = self._synth(0.18, 520.0, 1040.0, "triangle", 0.22)
         self.sounds["rat_hit"] = self._synth(0.14, 290.0, 90.0, "noise", 0.24)
         self.sounds["hurt"] = self._synth(0.24, 220.0, 75.0, "square", 0.25)

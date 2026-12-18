@@ -10,8 +10,10 @@ import sys
 import pygame
 
 from cathunter.constants import (
+    BITE_BOUNCE_Y,
     BIOME_STYLES,
     BOUNCE_SPEED_Y,
+    COL_CAT_PINK,
     COL_CAT_WHITE,
     COL_DASH_READY,
     COL_GOLD,
@@ -19,7 +21,6 @@ from cathunter.constants import (
     COL_RAT_PLASMA,
     COL_RAT_SPINE,
     COL_UI_TEXT,
-    DASH_KILL_BOUNCE_Y,
     FPS,
     VIRTUAL_HEIGHT,
     VIRTUAL_WIDTH,
@@ -142,6 +143,7 @@ class Game:
 
         self._prev_jump = False
         self._prev_dash = False
+        self._prev_attack = False
 
         self.spores = [
             [random.uniform(0, VIRTUAL_WIDTH), random.uniform(0, VIRTUAL_HEIGHT), random.uniform(8, 22)]
@@ -223,6 +225,7 @@ class Game:
         self.confirm_delete_save = False
         self._prev_jump = True
         self._prev_dash = True
+        self._prev_attack = True
         self.load_stage(0)
         self.state = "PLAYING"
         self._write_save(0)
@@ -239,6 +242,7 @@ class Game:
         self.confirm_delete_save = False
         self._prev_jump = True
         self._prev_dash = True
+        self._prev_attack = True
         self.load_stage(self.level_index)
         self.state = "PLAYING"
 
@@ -283,11 +287,14 @@ class Game:
         jump_held = self.settings.is_pressed(keys, "jump") or self.touch.jump_held
         dash_held = self.settings.is_pressed(keys, "dash") or self.touch.dash_held
         grab_held = self.settings.is_pressed(keys, "grab") or self.touch.grab_held
+        attack_held = self.settings.is_pressed(keys, "attack") or self.touch.attack_held
 
         jump_pressed = jump_held and not self._prev_jump
         dash_pressed = dash_held and not self._prev_dash
+        attack_pressed = attack_held and not self._prev_attack
         self._prev_jump = jump_held
         self._prev_dash = dash_held
+        self._prev_attack = attack_held
 
         return InputState(
             move_x=move_x,
@@ -296,6 +303,7 @@ class Game:
             jump_pressed=jump_pressed,
             dash_pressed=dash_pressed,
             grab_held=grab_held,
+            attack_pressed=attack_pressed,
         )
 
     def _active_solids(self) -> list[pygame.Rect]:
@@ -392,6 +400,7 @@ class Game:
             self.transition_swapped = True
         self._prev_jump = True
         self._prev_dash = True
+        self._prev_attack = True
         self.state = "PLAYING"
 
     def _step_transition(self, dt: float) -> None:
@@ -461,37 +470,39 @@ class Game:
 
     def _update_combat_and_hazards(self, dt: float, solids: list[pygame.Rect]) -> None:
         pr = self.player.rect
-        dash_attack = self.player.can_dash_attack
-        dash_bounced = False
+        bite_active = self.player.is_biting
+        bite_box = self.player.bite_rect
+        bite_rebounded = False
         for rat in self.level.rats:
             rat.update(dt, solids, pr, self.projectiles, on_spit=lambda: self.sound.play("spit"))
             if not rat.alive:
                 continue
             rr = rat.rect
-            if pr.colliderect(rr):
+            if bite_active and bite_box.colliderect(rr):
+                self.player.grant_combat_invuln(0.45)
+                if rat.invuln_timer > 0.0:
+                    continue
+                killed = rat.take_damage(1)
+                if not bite_rebounded and not killed:
+                    bite_rebounded = True
+                    rebound = -1 if pr.centerx < rr.centerx else 1
+                    self.player.vx = rebound * 145.0
+                    self.player.vy = min(self.player.vy, BITE_BOUNCE_Y)
+                if killed:
+                    self._handle_rat_defeat(rat)
+                else:
+                    self.sound.play("rat_hit")
+                    self.hitstop_timer = 0.04
+                    self.shake_mag = max(self.shake_mag, 3.5)
+                    self._spawn_burst(rr.centerx, rr.centery, COL_RAT_SPINE, 8)
+            elif pr.colliderect(rr):
                 stomping = self.player.vy > 10.0 and pr.bottom <= rr.top + 8
-                if dash_attack:
-                    killed = rat.take_damage(1)
-                    self.player.grant_combat_invuln(0.50)
-                    if not dash_bounced:
-                        dash_bounced = True
-                        self.player.bounce(DASH_KILL_BOUNCE_Y, refill=True)
-                        if not killed:
-                            rebound = -1 if pr.centerx < rr.centerx else 1
-                            self.player.vx = rebound * 165.0
-                    if killed:
-                        self._handle_rat_defeat(rat)
-                    else:
-                        self.sound.play("rat_hit")
-                        self.hitstop_timer = 0.04
-                        self.shake_mag = max(self.shake_mag, 3.5)
-                        self._spawn_burst(rr.centerx, rr.centery, COL_RAT_SPINE, 8)
-                elif stomping and not rat.spiked_top:
+                if stomping and not rat.spiked_top:
                     killed = rat.take_damage(1)
                     self.player.bounce(BOUNCE_SPEED_Y, refill=True)
                     if killed:
                         self._handle_rat_defeat(rat)
-                elif self.player.combat_invuln_timer <= 0.0 and pr.colliderect(rat.hurt_rect):
+                elif not bite_active and self.player.combat_invuln_timer <= 0.0 and pr.colliderect(rat.hurt_rect):
                     knock = -1 if pr.centerx < rr.centerx else 1
                     self._damage_player(knock_dir=knock, hazard_reset=False)
 
@@ -503,8 +514,11 @@ class Game:
             if any(prect.colliderect(s) for s in solids):
                 self._spawn_burst(proj.x, proj.y, COL_RAT_MUTANT, 4)
                 continue
+            if bite_active and bite_box.colliderect(prect):
+                self._spawn_burst(proj.x, proj.y, COL_CAT_PINK, 6)
+                continue
             if prect.colliderect(pr):
-                if dash_attack or self.player.is_dashing:
+                if self.player.is_dashing:
                     self._spawn_burst(proj.x, proj.y, COL_DASH_READY, 5)
                     continue
                 if self.player.combat_invuln_timer > 0.0:
@@ -603,7 +617,7 @@ class Game:
             self.afterimages,
             one_ways=self.level.one_way_rects,
         )
-        for ev_name in ("jump", "walljump", "dash"):
+        for ev_name in ("jump", "walljump", "dash", "bite"):
             if events.get(ev_name):
                 self.sound.play(ev_name)
         if events.get("footstep"):
@@ -702,10 +716,10 @@ class Game:
                 COL_GOLD,
             )
             if self.saved_run is not None
-            else ("Tip: Cat food bowls save checkpoints! Dash spiked rats!", COL_GOLD)
+            else ("Tip: Cat food bowls save! Bite Attack spiked rats & bosses!", COL_GOLD)
         )
         controls = [
-            (f"MOVE: {move_str}   JUMP: {self.settings.format_binding('jump')}", COL_UI_TEXT),
+            (f"MOVE: {move_str}   JUMP: {self.settings.format_binding('jump')}   BITE: {self.settings.format_binding('attack')}", COL_UI_TEXT),
             (
                 f"DASH: {self.settings.format_binding('dash')}   CLIMB: {self.settings.format_binding('grab')}   "
                 f"RESTART: {self.settings.format_binding('restart')}",
@@ -741,18 +755,23 @@ class Game:
 
         draw_text_pop(self.canvas, "UP/DOWN: Select   SPACE/ENTER: Confirm", self.font_sm, (215, 232, 255), cx, 250, shadow_offset=1)
 
+    @staticmethod
+    def _settings_layout() -> tuple[int, int, int, int, int, int]:
+        panel_w, panel_h, panel_y = 372, 258, 6
+        panel_x = (VIRTUAL_WIDTH - panel_w) // 2
+        return panel_x, panel_y, panel_w, panel_h, panel_y + 24, 15
+
     def _draw_settings(self) -> None:
         self._draw_background(self.global_time * 10.0, 0.0)
         cx = VIRTUAL_WIDTH // 2
 
-        panel_w, panel_h, panel_y = 372, 246, 12
-        panel_x = (VIRTUAL_WIDTH - panel_w) // 2
+        panel_x, panel_y, panel_w, panel_h, start_y, row_h = self._settings_layout()
         panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
         panel.fill((8, 10, 22, 230))
         pygame.draw.rect(panel, COL_DASH_READY, (0, 0, panel_w, panel_h), 2)
         self.canvas.blit(panel, (panel_x, panel_y))
 
-        draw_text_pop(self.canvas, "SETTINGS - KEYBINDS", self.font_md, COL_GOLD, cx, panel_y + 7, shadow_offset=1)
+        draw_text_pop(self.canvas, "SETTINGS - KEYBINDS", self.font_md, COL_GOLD, cx, panel_y + 5, shadow_offset=1)
 
         rows: list[tuple[str, str]] = [(label, self.settings.format_binding(action)) for action, label in ACTION_LABELS]
         rows.extend(
@@ -764,7 +783,6 @@ class Game:
             ]
         )
 
-        start_y, row_h = panel_y + 26, 15
         for idx, (label, val) in enumerate(rows):
             ry = start_y + idx * row_h
             selected = idx == self.settings_index
@@ -999,8 +1017,7 @@ class Game:
                     self._activate_title_option(opt_id)
                     return
         elif self.state == "SETTINGS":
-            panel_x, panel_y, panel_w = (VIRTUAL_WIDTH - 372) // 2, 12, 372
-            start_y, row_h = panel_y + 26, 15
+            panel_x, _, panel_w, _, start_y, row_h = self._settings_layout()
             total_rows = len(ACTION_LABELS) + 4
             for idx in range(total_rows):
                 rect = pygame.Rect(panel_x + 10, start_y + idx * row_h, panel_w - 20, row_h)

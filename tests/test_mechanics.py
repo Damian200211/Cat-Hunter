@@ -130,7 +130,7 @@ class TestCatHunterMechanics(unittest.TestCase):
             save_path=Path(tmp) / "save.json",
         )
 
-    def test_rat_combat_stomp_vs_spiked_hulk_vs_dash(self) -> None:
+    def test_rat_combat_stomp_vs_spiked_hulk_vs_bite(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             game = self._make_game(tmp)
             game.start_new_game()
@@ -160,18 +160,32 @@ class TestCatHunterMechanics(unittest.TestCase):
             self.assertTrue(hulk.alive)
             self.assertEqual(game.player.health, 2)
 
+            # Dedicated Bite Attack kills spiked Hulk
             game.hitstop_timer = 0.0
             game.player.invuln_timer = 0.0
-            game.player.has_dash = True
-            game.player.x = hulk.x - game.player.w + 2
+            game.player.bite_cooldown_timer = 0.0
+            game.player.x = hulk.x - game.player.w - 2
             game.player.y = hulk.y
-            game.step(1 / 60, InputState(move_x=1, dash_pressed=True))
+            game.step(1 / 60, InputState(move_x=1, attack_pressed=True))
+            self.assertTrue(game.player.is_biting)
+            self.assertEqual(game.player._current_anim_state(), "bite")
             self.assertEqual(hulk.hp, 0)
             self.assertFalse(hulk.alive)
-            self.assertTrue(game.player.has_dash)
-            self.assertLess(game.player.vy, -100.0)
 
-            # Only bosses take multiple dashes (6 dashes); all regular rats die in 1 dash
+            # Dashing alone does not defeat spiked rats anymore
+            astro = MutatedRat(140, 240, kind="astro_rat")
+            game.level.rats = [astro]
+            game.hitstop_timer = 0.0
+            game.player.invuln_timer = 0.0
+            game.player.combat_invuln_timer = 0.0
+            game.player.bite_timer = 0.0
+            game.player.has_dash = True
+            game.player.x = astro.x - game.player.w + 2
+            game.player.y = astro.y
+            game.step(1 / 60, InputState(move_x=1, dash_pressed=True))
+            self.assertTrue(astro.alive)
+
+            # Only bosses take multiple bites (6 hits); all regular rats die in 1 hit
             for kind, spec in RAT_SPECS.items():
                 if kind in ("rat_king", "rat_overlord"):
                     self.assertEqual(spec[2], 6)
@@ -301,16 +315,17 @@ class TestCatHunterMechanics(unittest.TestCase):
             self.assertNotIn(pygame.K_q, game.settings.keybinds["move_left"])
 
             # Toggle Touch Controls mode and Reset defaults, then go Back
-            game.settings_index = 10  # Touch Controls
+            game.settings_index = 11  # Touch Controls
             game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
             self.assertEqual(game.settings.touch_mode, "on")
             game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
             self.assertEqual(game.settings.touch_mode, "off")
 
-            game.settings_index = 11  # Reset to Defaults
+            game.settings_index = 12  # Reset to Defaults
             game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
             self.assertIn(pygame.K_LEFT, game.settings.keybinds["move_left"])
             self.assertIn(pygame.K_SPACE, game.settings.keybinds["jump"])
+            self.assertIn(pygame.K_c, game.settings.keybinds["attack"])
             game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
             self.assertEqual(game.state, "TITLE")
 
@@ -1049,13 +1064,16 @@ class TestCatHunterMechanics(unittest.TestCase):
         draw_bounce_balloon(surf, 60, 30, True, 0.4)
         draw_celeste_orb(surf, 90, 30, 0.0, 0.4)
 
-    def test_dashing_into_spiked_rats_and_boss_never_hurts_player(self) -> None:
+    def test_biting_spiked_rats_and_boss_never_hurts_player(self) -> None:
+        from cathunter.sprites import draw_mutated_rat, draw_tuxedo_cat
+        from cathunter.touch import BTN_ATTACK, TouchController
+
         with tempfile.TemporaryDirectory() as tmp:
             game = self._make_game(tmp)
             game.start_new_game()
             game.banner_timer = 0.0
 
-            # 1. Dashing into a 6-HP spiked boss (rat_king) rebounds safely across follow-up frames
+            # 1. Biting a 6-HP spiked boss (rat_king) deals 1 dmg and rebounds safely across follow-up frames
             boss = MutatedRat(160, 226, kind="rat_king")
             game.level.rats = [boss]
             game.level.tiles = []
@@ -1063,48 +1081,50 @@ class TestCatHunterMechanics(unittest.TestCase):
             game.hitstop_timer = 0.0
             game.player.invuln_timer = 0.0
             game.player.health = 3
-            game.player.has_dash = True
-            game.player.x = boss.x - game.player.w + 3
+            game.player.x = boss.x - game.player.w - 2
             game.player.y = boss.y + 4
-            game.step(1 / 60, InputState(move_x=1, dash_pressed=True))
+            game.step(1 / 60, InputState(move_x=1, attack_pressed=True))
             for _ in range(30):
                 game.step(1 / 60, InputState())
             self.assertEqual(boss.hp, 5)
             self.assertEqual(game.player.health, 3)
 
-            # 2. Stacked spiked rats on same tile: both defeated without hurting player
+            # 2. Stacked spiked rats on same tile: both defeated in one bite without hurting player
             game.hitstop_timer = 0.0
             game.player.invuln_timer = 0.0
             game.player.combat_invuln_timer = 0.0
+            game.player.bite_cooldown_timer = 0.0
             game.player.health = 3
-            game.player.has_dash = True
             hulk = MutatedRat(120, 234, kind="hulk")
             astro = MutatedRat(120, 234, kind="astro_rat")
             game.level.rats = [hulk, astro]
-            game.player.x = hulk.x - game.player.w + 2
+            game.player.x = hulk.x - game.player.w - 2
             game.player.y = hulk.y
-            game.step(1 / 60, InputState(move_x=1, dash_pressed=True))
+            game.step(1 / 60, InputState(move_x=1, attack_pressed=True))
             for _ in range(20):
                 game.step(1 / 60, InputState())
             self.assertFalse(hulk.alive)
             self.assertFalse(astro.alive)
             self.assertEqual(game.player.health, 3)
 
-            # 3. Late-dash contact during grace frames still defeats spiked rat cleanly
-            game.hitstop_timer = 0.0
-            game.player.invuln_timer = 0.0
-            game.player.combat_invuln_timer = 0.0
-            game.player.health = 3
-            hulk2 = MutatedRat(120, 234, kind="hulk")
-            game.level.rats = [hulk2]
-            game.player.x = hulk2.x - game.player.w + 2
-            game.player.y = hulk2.y
-            game.player.dash_timer = 0.005
-            game.player.dash_dir = (1.0, 0.0)
-            game.player.vx = 180.0
-            game.step(1 / 60, InputState())
-            self.assertFalse(hulk2.alive)
-            self.assertEqual(game.player.health, 3)
+            # 3. Touch Bite button registers attack_held, and bite / detailed flash sprites render
+            tc = TouchController()
+            tc.handle_event(
+                pygame.event.Event(
+                    pygame.FINGERDOWN,
+                    finger_id=21,
+                    x=BTN_ATTACK[0] / VIRTUAL_WIDTH,
+                    y=BTN_ATTACK[1] / VIRTUAL_HEIGHT,
+                ),
+                (VIRTUAL_WIDTH, VIRTUAL_HEIGHT),
+            )
+            self.assertTrue(tc.attack_held)
+
+            surf = pygame.Surface((120, 80), pygame.SRCALPHA)
+            draw_tuxedo_cat(surf, 16, 20, 1, True, "bite", 0.02)
+            draw_tuxedo_cat(surf, 48, 20, 1, True, "bite", 0.06)
+            draw_mutated_rat(surf, 80, 20, 14, 11, "blink", 1, 0.1, telegraph=True)
+            draw_mutated_rat(surf, 80, 44, 18, 14, "hulk", 1, 0.1, hurt_flash=True)
 
     def test_platformer_feel_juice_camera_hitboxes_and_one_way_platforms(self) -> None:
         from cathunter.entities import Collectible, DashCrystal

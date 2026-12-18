@@ -17,6 +17,7 @@ ACTION_LABELS: list[tuple[str, str]] = [
     ("jump", "Jump / Wall Jump"),
     ("dash", "8-Dir Dash"),
     ("grab", "Grab / Climb Wall"),
+    ("attack", "Bite Attack"),
     ("restart", "Restart Stage"),
     ("pause", "Pause"),
 ]
@@ -29,6 +30,7 @@ DEFAULT_KEYBINDS: dict[str, list[int]] = {
     "jump": [pygame.K_SPACE, pygame.K_z],
     "dash": [pygame.K_x, pygame.K_j],
     "grab": [pygame.K_LSHIFT, pygame.K_k],
+    "attack": [pygame.K_c, pygame.K_l],
     "restart": [pygame.K_r],
     "pause": [pygame.K_ESCAPE, pygame.K_p],
 }

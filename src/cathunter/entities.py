@@ -10,12 +10,16 @@ import pygame
 from cathunter.constants import (
     AIR_ACCEL,
     AIR_DECEL,
+    BITE_BOUNCE_Y,
+    BITE_COOLDOWN,
+    BITE_DURATION,
     BOUNCE_SPEED_Y,
     CLIMB_DOWN_SPEED,
     CLIMB_HOLD_COST,
     CLIMB_JUMP_COST,
     CLIMB_UP_COST,
     CLIMB_UP_SPEED,
+    COL_CAT_PINK,
     COL_CAT_WHITE,
     COL_DASH_READY,
     COL_GOLD,
@@ -79,6 +83,7 @@ class InputState:
     jump_pressed: bool = False
     dash_pressed: bool = False
     grab_held: bool = False
+    attack_pressed: bool = False
 
 
 @dataclass
@@ -508,7 +513,7 @@ class MutatedRat:
             return False
         self.hp -= amount
         self.hurt_flash = 0.14
-        self.invuln_timer = 0.18
+        self.invuln_timer = 0.22
         if self.hp <= 0:
             self.alive = False
             return True
@@ -841,6 +846,8 @@ class Player:
         self.dash_grace_timer = 0.0
         self.dash_cooldown_timer = 0.0
         self.dash_dir = (1.0, 0.0)
+        self.bite_timer = 0.0
+        self.bite_cooldown_timer = 0.0
         self.stamina = MAX_STAMINA
 
         # Combat & visual polish
@@ -877,6 +884,16 @@ class Player:
         """True while actively dashing or within brief end-of-dash grace frames."""
         return self.dash_timer > 0.0 or self.dash_grace_timer > 0.0
 
+    @property
+    def is_biting(self) -> bool:
+        return self.bite_timer > 0.0
+
+    @property
+    def bite_rect(self) -> pygame.Rect:
+        """Forward jaw chomp hitbox extending in front of the cat's snout."""
+        bx = int(round(self.x + 2)) if self.facing >= 0 else int(round(self.x - 14))
+        return pygame.Rect(bx, int(round(self.y - 2)), self.w + 12, self.h + 4)
+
     def grant_combat_invuln(self, duration: float = 0.35) -> None:
         """Grant silent enemy/projectile i-frames after a clean dash strike."""
         self.combat_invuln_timer = max(self.combat_invuln_timer, duration)
@@ -889,6 +906,8 @@ class Player:
         self.has_dash = True
         self.dash_timer = 0.0
         self.dash_grace_timer = 0.0
+        self.bite_timer = 0.0
+        self.bite_cooldown_timer = 0.0
         self.combat_invuln_timer = 0.0
         self.stamina = MAX_STAMINA
         self.coyote_timer = 0.0
@@ -953,6 +972,39 @@ class Player:
                     color,
                     size=2,
                     gravity=90.0,
+                )
+            )
+
+    def _start_bite(
+        self,
+        inp: InputState,
+        particles: list[Particle],
+        events: dict[str, bool | float],
+    ) -> None:
+        if inp.move_x != 0 and not self.climbing:
+            self.facing = inp.move_x
+        self.bite_timer = BITE_DURATION
+        self.bite_cooldown_timer = BITE_COOLDOWN
+        if not self.climbing and not self.is_dashing:
+            if abs(self.vx) < 95.0:
+                self.vx = self.facing * 95.0
+        self.squash_x = 1.26
+        self.squash_y = 0.80
+        events["bite"] = True
+        mouth_x = self.x + (self.w + 3 if self.facing >= 0 else -3)
+        mouth_y = self.y + self.h * 0.45
+        for _ in range(5):
+            particles.append(
+                Particle(
+                    mouth_x,
+                    mouth_y + random.uniform(-3, 3),
+                    self.facing * random.uniform(45, 95),
+                    random.uniform(-35, 35),
+                    random.uniform(0.12, 0.22),
+                    0.22,
+                    random.choice([COL_CAT_WHITE, COL_CAT_PINK]),
+                    size=2,
+                    gravity=20.0,
                 )
             )
 
@@ -1087,8 +1139,15 @@ class Player:
             self.dash_grace_timer = max(0.0, self.dash_grace_timer - dt)
         if self.dash_cooldown_timer > 0.0:
             self.dash_cooldown_timer = max(0.0, self.dash_cooldown_timer - dt)
+        if self.bite_timer > 0.0:
+            self.bite_timer = max(0.0, self.bite_timer - dt)
+        if self.bite_cooldown_timer > 0.0:
+            self.bite_cooldown_timer = max(0.0, self.bite_cooldown_timer - dt)
         if self.wall_jump_lock_timer > 0.0:
             self.wall_jump_lock_timer = max(0.0, self.wall_jump_lock_timer - dt)
+
+        if inp.attack_pressed and self.bite_cooldown_timer <= 0.0:
+            self._start_bite(inp, particles, events)
 
         # Input buffering
         if inp.jump_pressed:
@@ -1358,6 +1417,8 @@ class Player:
             if dy > 0.25:
                 return "dash_diag_down"
             return "dash"
+        if self.is_biting:
+            return "bite"
         if self.climbing:
             return "climb_move" if abs(self.vy) > 5.0 else "climb"
         if self.wall_dir != 0 and not self.on_ground and self.vy > 0:

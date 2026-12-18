@@ -6,6 +6,7 @@ import math
 import pygame
 
 from cathunter.constants import (
+    COL_CAT_PINK,
     COL_DASH_READY,
     COL_GOLD,
     COL_UI_TEXT,
@@ -26,6 +27,7 @@ DPAD_FADE_IN_SPEED = 10.0
 BTN_JUMP = (426, 214, 24)   # cx, cy, visual radius
 BTN_DASH = (372, 226, 21)
 BTN_CLIMB = (426, 158, 19)
+BTN_ATTACK = (372, 170, 20)
 
 RECT_PAUSE = pygame.Rect(212, 2, 22, 16)
 RECT_RESTART = pygame.Rect(238, 2, 22, 16)
@@ -45,6 +47,7 @@ class TouchController:
         self.jump_held: bool = False
         self.dash_held: bool = False
         self.grab_held: bool = False
+        self.attack_held: bool = False
         self.dpad_visibility: float = 1.0
 
     def should_show(self, touch_mode: str) -> bool:
@@ -144,6 +147,7 @@ class TouchController:
         self.jump_held = False
         self.dash_held = False
         self.grab_held = False
+        self.attack_held = False
         self.dpad_knob = None
 
         if self.dpad_finger_id is not None and self.dpad_finger_id not in self.active_fingers:
@@ -172,6 +176,8 @@ class TouchController:
                 self.dash_held = True
             if math.hypot(px - BTN_CLIMB[0], py - BTN_CLIMB[1]) <= BTN_CLIMB[2] + 6:
                 self.grab_held = True
+            if math.hypot(px - BTN_ATTACK[0], py - BTN_ATTACK[1]) <= BTN_ATTACK[2] + 6:
+                self.attack_held = True
 
     def draw(self, canvas: pygame.Surface, font_sm: pygame.font.Font, has_dash: bool) -> None:
         """Render translucent D-pad, Jump/Dash/Climb buttons, and quick Pause/Restart pills."""
@@ -194,10 +200,11 @@ class TouchController:
             knob_base = (*COL_DASH_READY, int(round(195 * vis))) if self.dpad_knob is not None else (210, 225, 245, int(round(135 * vis)))
             pygame.draw.circle(overlay, knob_base, knob_pos, 21)
 
-        # Action Buttons: JUMP, DASH, CLIMB
+        # Action Buttons: JUMP, DASH, BITE ATTACK, CLIMB
         buttons = [
             (BTN_JUMP, "JMP", self.jump_held, COL_GOLD),
             (BTN_DASH, "DSH", self.dash_held, COL_DASH_READY if has_dash else (140, 150, 175)),
+            (BTN_ATTACK, "BITE", self.attack_held, COL_CAT_PINK),
             (BTN_CLIMB, "CLM", self.grab_held, (145, 235, 165)),
         ]
         for (bx, by, br), label, active, accent in buttons:

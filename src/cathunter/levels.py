@@ -71,7 +71,7 @@ _RAW_LEVELS: list[dict] = [
         "requires_boss_clear": False,
         "hints": [
             (32, 78, "A/D or Arrows: Move  |  SPACE/Z: Jump"),
-            (290, 78, "X or J: 8-Dir Dash!  Food bowls save!"),
+            (290, 78, "X/J: 8-Dir Dash  |  C/L: Bite! Bowls save!"),
         ],
         "moving": [],
         "map": [
@@ -124,12 +124,12 @@ _RAW_LEVELS: list[dict] = [
     },
     {
         "name": "3. Sewers: Overflow Shaft",
-        "subtitle": "Wall-kick up the brick shaft & dash through Spiked Hulks",
+        "subtitle": "Wall-kick up the brick shaft & bite Spiked Hulks",
         "biome": "sewer",
         "requires_boss_clear": False,
         "hints": [
             (48, 28, "Kick Left <-> Right up staggered walls!"),
-            (535, 34, "Spiked Hulks hurt on top - DASH through them!"),
+            (535, 34, "Spiked Hulks hurt on top - BITE (C/L) them!"),
         ],
         "moving": [
             (33 * 16, 11 * 16, 40, 8, 38 * 16, 11 * 16, 44.0),
@@ -332,7 +332,7 @@ _RAW_LEVELS: list[dict] = [
         "biome": "tower",
         "requires_boss_clear": True,
         "hints": [
-            (48, 30, "Tower Summit Boss! Dash into the Rat King!"),
+            (48, 30, "Tower Summit Boss! Bite (C/L) the Rat King!"),
         ],
         "moving": [],
         "map": [
@@ -475,8 +475,8 @@ _RAW_LEVELS: list[dict] = [
         "biome": "space",
         "requires_boss_clear": True,
         "hints": [
-            (48, 78, "OUTER SPACE! Use Celeste Orbs & dash through Astro-Rats!"),
-            (860, 78, "FINAL BOSS: Dash into the Cosmic Rat Overlord!"),
+            (48, 78, "OUTER SPACE! Use Celeste Orbs & Bite (C/L) Astro-Rats!"),
+            (860, 78, "FINAL BOSS: Bite (C/L) the Cosmic Rat Overlord!"),
         ],
         "moving": [
             (25 * 16, 11 * 16, 36, 8, 31 * 16, 11 * 16, 58.0),
