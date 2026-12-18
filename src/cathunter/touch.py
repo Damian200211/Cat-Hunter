@@ -18,12 +18,12 @@ DPAD_CENTER = (92, 174)
 DPAD_RADIUS = 63
 DPAD_ZONE_MAX_X = 236.0
 DPAD_ZONE_MIN_Y = 24.0
-DPAD_DEADZONE_X = 8.0
-DPAD_DEADZONE_Y = 10.0
+DPAD_DEADZONE_X = 5.0
+DPAD_DEADZONE_Y = 7.0
 DPAD_KNOB_TRAVEL = 34.0
-DPAD_HOLD_HIDE_DELAY = 0.25
-DPAD_FADE_OUT_SPEED = 6.0
-DPAD_FADE_IN_SPEED = 6.0
+DPAD_HOLD_HIDE_DELAY = 0.0
+DPAD_FADE_OUT_SPEED = 15.0
+DPAD_FADE_IN_SPEED = 8.0
 
 BTN_JUMP = (426, 214, 24)   # cx, cy, visual radius
 BTN_DASH = (372, 226, 21)
@@ -93,7 +93,7 @@ class TouchController:
             return False, None
 
         if event.type == pygame.MOUSEBUTTONDOWN and getattr(event, "button", 1) == 1:
-            if not getattr(event, "touch", False):
+            if not getattr(event, "touch", False) and not self.touch_seen:
                 pos = (
                     (float(event.pos[0]) / win_w) * VIRTUAL_WIDTH,
                     (float(event.pos[1]) / win_h) * VIRTUAL_HEIGHT,
@@ -105,7 +105,7 @@ class TouchController:
                 return True, pos
 
         if event.type == pygame.MOUSEBUTTONUP and getattr(event, "button", 1) == 1:
-            if not getattr(event, "touch", False):
+            if not getattr(event, "touch", False) and not self.touch_seen:
                 self.active_fingers.pop(-1, None)
                 if self.dpad_finger_id == -1:
                     self._stop_dpad()
