@@ -14,9 +14,12 @@ from cathunter.constants import (
 )
 
 
-DPAD_CENTER = (66, 206)
-DPAD_RADIUS = 42
-DPAD_HIT_RADIUS = 56
+DPAD_CENTER = (76, 198)
+DPAD_RADIUS = 56
+DPAD_HIT_RADIUS = 76
+DPAD_HOLD_HIDE_DELAY = 1.2
+DPAD_FADE_OUT_SPEED = 2.8
+DPAD_FADE_IN_SPEED = 5.0
 
 BTN_JUMP = (426, 214, 24)   # cx, cy, visual radius
 BTN_DASH = (372, 226, 21)
@@ -38,6 +41,8 @@ class TouchController:
         self.jump_held: bool = False
         self.dash_held: bool = False
         self.grab_held: bool = False
+        self.dpad_hold_time: float = 0.0
+        self.dpad_visibility: float = 1.0
 
     def should_show(self, touch_mode: str) -> bool:
         if touch_mode == "on":
@@ -94,7 +99,19 @@ class TouchController:
 
     def clear(self) -> None:
         self.active_fingers.clear()
+        self.dpad_hold_time = 0.0
+        self.dpad_visibility = 1.0
         self._recompute_controls()
+
+    def update(self, dt: float) -> None:
+        """Fade the movement pad out after sustained hold, and bring it back on release."""
+        if self.dpad_knob is not None:
+            self.dpad_hold_time += dt
+            if self.dpad_hold_time >= DPAD_HOLD_HIDE_DELAY:
+                self.dpad_visibility = max(0.0, self.dpad_visibility - DPAD_FADE_OUT_SPEED * dt)
+        else:
+            self.dpad_hold_time = 0.0
+            self.dpad_visibility = min(1.0, self.dpad_visibility + DPAD_FADE_IN_SPEED * dt)
 
     def _recompute_controls(self) -> None:
         self.move_x = 0
@@ -109,15 +126,15 @@ class TouchController:
             dx, dy = px - cx, py - cy
             dist = math.hypot(dx, dy)
             if dist <= DPAD_HIT_RADIUS:
-                if dx < -10.0:
+                if dx < -11.0:
                     self.move_x = -1
-                elif dx > 10.0:
+                elif dx > 11.0:
                     self.move_x = 1
-                if dy < -13.0:
+                if dy < -14.0:
                     self.move_y = -1
-                elif dy > 13.0:
+                elif dy > 14.0:
                     self.move_y = 1
-                scale = min(1.0, 22.0 / dist) if dist > 1e-3 else 0.0
+                scale = min(1.0, 30.0 / dist) if dist > 1e-3 else 0.0
                 self.dpad_knob = (cx + dx * scale, cy + dy * scale)
 
             if math.hypot(px - BTN_JUMP[0], py - BTN_JUMP[1]) <= BTN_JUMP[2] + 6:
@@ -131,19 +148,21 @@ class TouchController:
         """Render translucent D-pad, Jump/Dash/Climb buttons, and quick Pause/Restart pills."""
         overlay = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT), pygame.SRCALPHA)
 
-        # Virtual 8-way D-Pad
-        cx, cy = DPAD_CENTER
-        pygame.draw.circle(overlay, (14, 18, 34, 115), (cx, cy), DPAD_RADIUS)
-        pygame.draw.circle(overlay, (150, 190, 235, 165), (cx, cy), DPAD_RADIUS, 2)
-        for ox, oy in ((-24, 0), (24, 0), (0, -24), (0, 24)):
-            pygame.draw.circle(overlay, (190, 215, 245, 110), (cx + ox, cy + oy), 5)
-        knob_pos = (
-            (int(round(self.dpad_knob[0])), int(round(self.dpad_knob[1])))
-            if self.dpad_knob is not None
-            else (cx, cy)
-        )
-        knob_col = (*COL_DASH_READY, 195) if self.dpad_knob is not None else (210, 225, 245, 130)
-        pygame.draw.circle(overlay, knob_col, knob_pos, 14)
+        # Virtual 8-way D-Pad (auto-fades while held, reappears when released)
+        vis = max(0.0, min(1.0, self.dpad_visibility))
+        if vis > 0.01:
+            cx, cy = DPAD_CENTER
+            pygame.draw.circle(overlay, (14, 18, 34, int(round(115 * vis))), (cx, cy), DPAD_RADIUS)
+            pygame.draw.circle(overlay, (150, 190, 235, int(round(165 * vis))), (cx, cy), DPAD_RADIUS, 2)
+            for ox, oy in ((-33, 0), (33, 0), (0, -33), (0, 33)):
+                pygame.draw.circle(overlay, (190, 215, 245, int(round(115 * vis))), (cx + ox, cy + oy), 6)
+            knob_pos = (
+                (int(round(self.dpad_knob[0])), int(round(self.dpad_knob[1])))
+                if self.dpad_knob is not None
+                else (cx, cy)
+            )
+            knob_base = (*COL_DASH_READY, int(round(195 * vis))) if self.dpad_knob is not None else (210, 225, 245, int(round(135 * vis)))
+            pygame.draw.circle(overlay, knob_base, knob_pos, 18)
 
         # Action Buttons: JUMP, DASH, CLIMB
         buttons = [

@@ -536,6 +536,7 @@ class Game:
         if self.state != "PLAYING":
             return
 
+        self.touch.update(dt)
         self.run_time += dt
         if self.banner_timer > 0.0:
             self.banner_timer = max(0.0, self.banner_timer - dt)

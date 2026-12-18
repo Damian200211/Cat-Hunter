@@ -608,6 +608,28 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertFalse(tc.dash_held)
         self.assertFalse(tc.grab_held)
 
+        # Verify D-pad auto-fades out while held, keeps movement active, and reappears on release
+        tc.handle_event(
+            pygame.event.Event(
+                pygame.FINGERDOWN,
+                finger_id=4,
+                x=(DPAD_CENTER[0] + 30) / VIRTUAL_WIDTH,
+                y=DPAD_CENTER[1] / VIRTUAL_HEIGHT,
+            ),
+            screen,
+        )
+        self.assertEqual(tc.move_x, 1)
+        self.assertEqual(tc.dpad_visibility, 1.0)
+        for _ in range(120):
+            tc.update(1 / 60)
+        self.assertEqual(tc.dpad_visibility, 0.0)
+        self.assertEqual(tc.move_x, 1)
+        tc.handle_event(pygame.event.Event(pygame.FINGERUP, finger_id=4), screen)
+        self.assertEqual(tc.move_x, 0)
+        for _ in range(30):
+            tc.update(1 / 60)
+        self.assertEqual(tc.dpad_visibility, 1.0)
+
         # Verify in-game HUD touch buttons (Restart & Pause) and touch overlay render
         with tempfile.TemporaryDirectory() as tmp:
             game = Game(
