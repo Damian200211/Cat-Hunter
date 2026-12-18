@@ -379,7 +379,7 @@ class TestCatHunterMechanics(unittest.TestCase):
             self.assertTrue(game.player.has_dash)
             self.assertLess(game.player.vy, -250.0)
 
-            # Touch Celeste bounce orb -> launches skyward & refills dash
+            # Touch Celeste bounce orb -> launches skyward & refills dash (and sustains full bounce arc without holding Jump)
             game.hitstop_timer = 0.0
             game.player.has_dash = False
             game.player.x = 174.0
@@ -388,6 +388,47 @@ class TestCatHunterMechanics(unittest.TestCase):
             self.assertFalse(orb.active)
             self.assertTrue(game.player.has_dash)
             self.assertLess(game.player.vy, -260.0)
+            peak_y = game.player.y
+            for _ in range(25):
+                game.step(1 / 60, InputState())
+                peak_y = min(peak_y, game.player.y)
+            self.assertLess(peak_y, 145.0)
+
+    def test_level_14_balloon_orb_chain_is_playable(self) -> None:
+        lvl = load_level(13)
+        solids = list(lvl.solid_rects)
+        p = Player(57 * 16, 178.0)
+        p.on_ground = True
+        p.has_dash = True
+
+        balloon = next(o for o in lvl.bounce_orbs if int(o.x // 16) == 59)
+        orb = next(o for o in lvl.bounce_orbs if int(o.x // 16) == 62)
+
+        hit_balloon = False
+        for f in range(45):
+            p.update(1 / 60, InputState(move_x=1, jump_pressed=(f < 10)), solids, [], [])
+            if p.rect.colliderect(balloon.rect):
+                hit_balloon = True
+                break
+        self.assertTrue(hit_balloon)
+
+        p.bounce(-215.0 * 1.25, refill=True)
+        hit_orb = False
+        for _ in range(60):
+            p.update(1 / 60, InputState(move_x=1), solids, [], [])
+            if p.rect.colliderect(orb.rect):
+                hit_orb = True
+                break
+        self.assertTrue(hit_orb)
+
+        p.bounce(-215.0 * 1.25, refill=True)
+        landed_right = False
+        for f in range(70):
+            p.update(1 / 60, InputState(move_x=1, dash_pressed=(f == 18)), solids, [], [])
+            if p.on_ground and 68 * 16 <= p.x <= 73 * 16:
+                landed_right = True
+                break
+        self.assertTrue(landed_right)
 
     def test_all_15_levels_uniform_rows_and_reachable(self) -> None:
         # Later levels include balloons (Towers/Clouds) and Celeste bounce orbs (Clouds/Space)

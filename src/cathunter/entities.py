@@ -786,6 +786,7 @@ class Player:
         # Celeste timers & resources
         self.coyote_timer = 0.0
         self.jump_buffer_timer = 0.0
+        self.bounce_launch_protect = False
         self.dash_buffer_timer = 0.0
         self.wall_jump_lock_timer = 0.0
         self.has_dash = True
@@ -804,6 +805,7 @@ class Player:
         self.land_timer = 0.0
         self.afterimage_timer = 0.0
         self.wall_dust_timer = 0.0
+        self.bounce_launch_protect = False
 
     @property
     def rect(self) -> pygame.Rect:
@@ -823,6 +825,7 @@ class Player:
         self.stamina = MAX_STAMINA
         self.coyote_timer = 0.0
         self.jump_buffer_timer = 0.0
+        self.bounce_launch_protect = False
         self.dash_buffer_timer = 0.0
         self.wall_jump_lock_timer = 0.0
         self.climbing = False
@@ -929,6 +932,7 @@ class Player:
         self.on_ground = False
         self.coyote_timer = 0.0
         self.jump_buffer_timer = 0.0
+        self.bounce_launch_protect = False
         self.land_timer = 0.0
         self.squash_x = 0.72
         self.squash_y = 1.34
@@ -955,6 +959,7 @@ class Player:
             self.wall_jump_lock_timer = WALL_JUMP_LOCK_TIME
         self.jump_buffer_timer = 0.0
         self.climbing = False
+        self.bounce_launch_protect = False
         self.squash_x = 0.72
         self.squash_y = 1.32
         events["walljump"] = True
@@ -1138,8 +1143,10 @@ class Player:
                     elif any(pygame.Rect(r.left - 3, r.top + 1, 3, r.height - 2).colliderect(s) for s in solids):
                         self._perform_wall_jump(-1, inp, particles, events)
 
-            # Variable jump height cut
-            if not inp.jump_held and self.vy < -25.0 and not self.climbing:
+            # Variable jump height cut (do not dampen balloon/orb/stomp launches)
+            if self.vy >= -25.0 or self.on_ground or self.climbing:
+                self.bounce_launch_protect = False
+            if not inp.jump_held and self.vy < -25.0 and not self.climbing and not self.bounce_launch_protect:
                 self.vy *= max(0.35, 1.0 - (1.0 - JUMP_CUT_MULTIPLIER) * min(1.0, dt * 16.0))
 
         # Axis-separated movement + Celeste corner correction
@@ -1230,6 +1237,7 @@ class Player:
         self.vy = speed_y
         self.dash_timer = 0.0
         self.coyote_timer = 0.0
+        self.bounce_launch_protect = True
         self.squash_x = 0.72
         self.squash_y = 1.35
         if refill:
