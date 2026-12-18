@@ -19,7 +19,6 @@ from cathunter.constants import (
     CLIMB_JUMP_COST,
     CLIMB_UP_COST,
     CLIMB_UP_SPEED,
-    COL_CAT_PINK,
     COL_CAT_WHITE,
     COL_DASH_READY,
     COL_GOLD,
@@ -42,8 +41,10 @@ from cathunter.constants import (
     GROUND_ACCEL,
     GROUND_DECEL,
     HALF_GRAVITY_APEX_THRESHOLD,
+    HARD_LAND_SPEED,
     INVULN_TIME,
     JUMP_BUFFER_TIME,
+    LAND_DURATION,
     JUMP_CUT_MULTIPLIER,
     JUMP_SPEED,
     MAX_FALL_SPEED,
@@ -54,6 +55,7 @@ from cathunter.constants import (
     PLAYER_WIDTH,
     SLAM_BOUNCE_Y,
     SLAM_SPEED_Y,
+    SOFT_LAND_DURATION,
     SUPER_JUMP_SPEED_X,
     SUPER_JUMP_SPEED_Y,
     TILE_SIZE,
@@ -1132,6 +1134,19 @@ class MutatedRat:
         elif self.on_ground or (is_overlord and phase >= 2):
             self.vx = self.facing * (self.speed * 1.25 if phase == 3 else self.speed)
 
+    def _pursue(self, dx: float, speed: float, dt: float) -> None:
+        """Face the cat but stop within two pixels of the nearest reachable target."""
+        if abs(dx) <= 2.0:
+            self.vx = 0.0
+            return
+        self.facing = 1 if dx > 0 else -1
+        distance = abs(dx)
+        edge = self.patrol_max_x if dx > 0 else self.patrol_min_x
+        if edge is not None:
+            distance = min(distance, (edge - self.x) * self.facing)
+        # Leave a subpixel margin so the free-patrol edge turn doesn't fight pursuit.
+        self.vx = self.facing * min(speed, max(0.0, distance - 0.25) / max(dt, 1e-6))
+
     def _update_ai(
         self,
         dt: float,
@@ -1157,8 +1172,7 @@ class MutatedRat:
                     on_spit()
         elif self.kind == "winged":
             if dist_x < 120 and abs(dy) < 85 and self._target_in_patrol_zone(px, dy, margin=24.0, max_dy=85.0):
-                self.facing = 1 if dx >= 0 else -1
-                self.vx = self.facing * (self.speed * 0.675)
+                self._pursue(dx, self.speed * 0.675, dt)
                 target_vy = max(-32.5, min(32.5, dy * 0.8))
                 self.vy += (target_vy - self.vy) * min(1.0, dt * 2.25)
             else:
@@ -1238,7 +1252,7 @@ class MutatedRat:
             self.vx = self.facing * self.speed
             in_range = dist_x < 210 and abs(dy) < 110
             if in_range:
-                self.facing = 1 if dx >= 0 else -1
+                self._pursue(dx, self.speed, dt)
             if self._tick_ranged_fire(dt, in_range, 1.95):
                 projectiles.append(
                     Projectile(
@@ -1258,7 +1272,7 @@ class MutatedRat:
             self.vx = self.facing * self.speed
             in_range = dist_x < 230 and abs(dy) < 120
             if in_range:
-                self.facing = 1 if dx >= 0 else -1
+                self._pursue(dx, self.speed, dt)
             if self._tick_ranged_fire(dt, in_range, 1.85):
                 mag = max(1.0, math.hypot(dx, dy))
                 spd = 155.0
@@ -1281,12 +1295,7 @@ class MutatedRat:
         else:
             chase_speed = self.speed * (0.875 if self.kind == "hulk" else 0.725)
             if dist_x < 130 and self._target_in_patrol_zone(px, dy, margin=4.0, max_dy=36.0):
-                want_dir = 1 if dx >= 0 else -1
-                at_left = self.patrol_min_x is not None and self.x <= self.patrol_min_x + 0.5 and want_dir < 0
-                at_right = self.patrol_max_x is not None and self.x >= self.patrol_max_x - 0.5 and want_dir > 0
-                if not (at_left or at_right):
-                    self.facing = want_dir
-                self.vx = self.facing * chase_speed
+                self._pursue(dx, chase_speed, dt)
             else:
                 self.vx = self.facing * self.speed
 
@@ -1460,6 +1469,7 @@ class Player:
         self.dash_grace_timer = 0.0
         self.dash_cooldown_timer = 0.0
         self.dash_dir = (1.0, 0.0)
+        self.bite_connected = False
         self.bite_timer = 0.0
         self.bite_cooldown_timer = 0.0
         self.slam_timer = 0.0
@@ -1477,6 +1487,7 @@ class Player:
         self.squash_x = 1.0
         self.squash_y = 1.0
         self.land_timer = 0.0
+        self.hard_landing = False
         self.idle_time = 0.0
         self.crouching = False
         self.afterimage_timer = 0.0
@@ -1530,6 +1541,7 @@ class Player:
         self.has_dash = True
         self.dash_timer = 0.0
         self.dash_grace_timer = 0.0
+        self.bite_connected = False
         self.bite_timer = 0.0
         self.bite_cooldown_timer = 0.0
         self.slam_timer = 0.0
@@ -1545,6 +1557,7 @@ class Player:
         self.squash_x = 1.0
         self.squash_y = 1.0
         self.land_timer = 0.0
+        self.hard_landing = False
         self.idle_time = 0.0
         self.crouching = False
         self.step_fx_timer = 0.0
@@ -1610,31 +1623,23 @@ class Player:
     ) -> None:
         if inp.move_x != 0 and not self.climbing:
             self.facing = inp.move_x
+        self.bite_connected = False
         self.bite_timer = BITE_DURATION
         self.bite_cooldown_timer = BITE_COOLDOWN
         if not self.climbing and not self.is_dashing:
             pounce_spd = 135.0 if inp.move_x != 0 else 95.0
             if abs(self.vx) < pounce_spd:
                 self.vx = self.facing * pounce_spd
-        self.squash_x = 1.26
-        self.squash_y = 0.80
+        self.squash_x = self.squash_y = 1.0
         events["bite"] = True
         mouth_x = self.x + (self.w + 3 if self.facing >= 0 else -3)
         mouth_y = self.y + self.h * 0.45
-        for _ in range(5):
-            particles.append(
-                Particle(
-                    mouth_x,
-                    mouth_y + random.uniform(-3, 3),
-                    self.facing * random.uniform(45, 95),
-                    random.uniform(-35, 35),
-                    random.uniform(0.12, 0.22),
-                    0.22,
-                    random.choice([COL_CAT_WHITE, COL_CAT_PINK]),
-                    size=2,
-                    gravity=20.0,
-                )
-            )
+        # Thin trails follow the sweep without obscuring the jaw.
+        for side in (-1, 1):
+            particles.append(Particle(
+                mouth_x, mouth_y + 4 * side, self.facing * 78, side * 24,
+                0.11, 0.11, COL_CAT_WHITE, size=1, gravity=0.0,
+            ))
 
     def _start_slam(
         self,
@@ -1650,7 +1655,7 @@ class Player:
         self.vx *= 0.45
         self.squash_x = 0.72
         self.squash_y = 1.38
-        events["bite"] = True
+        events["slam"] = True
         for _ in range(5):
             particles.append(
                 Particle(
@@ -1695,6 +1700,7 @@ class Player:
         self.vy = dy * DASH_SPEED
         self.climbing = False
         self.land_timer = 0.0
+        self.hard_landing = False
         self.squash_x = 1.38 if abs(dx) > abs(dy) else 0.72
         self.squash_y = 0.72 if abs(dx) > abs(dy) else 1.38
         events["dash"] = True
@@ -1723,6 +1729,7 @@ class Player:
         self.jump_buffer_timer = 0.0
         self.bounce_launch_protect = False
         self.land_timer = 0.0
+        self.hard_landing = False
         self.squash_x = 0.72
         self.squash_y = 1.34
         events["jump"] = True
@@ -2006,17 +2013,22 @@ class Player:
         self._move_y(self.vy * dt, solids, one_ways)
 
         # Trigger landing animation, audio, & dust on the exact touchdown frame
-        if self.on_ground and not self.was_on_ground:
+        if self.on_ground and not self.was_on_ground and pre_land_vy > 0:
             self.coyote_timer = COYOTE_TIME
             self.stamina = self.max_stamina
             if not self.is_dashing:
                 self.has_dash = True
-            hard_land = pre_land_vy > 175.0 or pre_land_vy >= SLAM_SPEED_Y * 0.8
-            self.squash_x = 1.38 if hard_land else 1.30
-            self.squash_y = 0.66 if hard_land else 0.72
-            self.land_timer = 0.13
+            self.hard_landing = pre_land_vy > HARD_LAND_SPEED
+            self.squash_x = self.squash_y = 1.0
+            self.land_timer = LAND_DURATION if self.hard_landing else SOFT_LAND_DURATION
             events["land"] = max(1.0, pre_land_vy)
-            self._spawn_dust(particles, 10 if pre_land_vy >= SLAM_SPEED_Y * 0.8 else (8 if hard_land else 5))
+            for side in (-1, 1):
+                for i in range(4 if self.hard_landing else 2):
+                    particles.append(Particle(
+                        self.x + self.w / 2 + side * 6, self.y + self.h - 1,
+                        side * (28 + i * 15), -14 - i * 8, .14 + i * .03, .24,
+                        COL_CAT_WHITE, size=1 + (i % 2), gravity=140.0,
+                    ))
 
         self.crouching = bool(
             self.on_ground
@@ -2127,7 +2139,8 @@ class Player:
             if abs(self.vy) <= HALF_GRAVITY_APEX_THRESHOLD:
                 return "jump_apex"
             return "jump" if self.vy < 0 else "fall"
-        if self.land_timer > 0.0:
+        # Blend back into locomotion promptly when the player keeps running.
+        if self.land_timer > (0.07 if abs(self.vx) > 12 else 0.0):
             return "land"
         if self.crouching:
             return "prowl" if abs(self.vx) > 12.0 else "crouch"
@@ -2180,7 +2193,13 @@ class Player:
         if state == "sit_trans":
             anim_t = max(0.0, self.idle_time - 1.10)
         elif state == "land":
-            anim_t = max(0.0, 0.13 - self.land_timer)
+            duration = LAND_DURATION if self.hard_landing else SOFT_LAND_DURATION
+            anim_t = LAND_DURATION * (1.0 - self.land_timer / duration)
+        elif state == "bite":
+            anim_t = BITE_DURATION - self.bite_timer
+            if self.bite_connected:
+                # Freeze on the extended jaw for point-blank hits, never on the windup.
+                anim_t = max(anim_t, BITE_DURATION * .25)
         draw_tuxedo_cat(
             surface,
             self.x - cam_x,
@@ -2195,6 +2214,7 @@ class Player:
             invuln_blink=blink,
             skin=self.skin,
             rim_light=True,
+            hard_landing=self.hard_landing,
         )
         # Small Celeste-style stamina indicator bar when climbing or stamina < max
         if self.stamina < self.max_stamina - 1.0:

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+import shutil
 import sys
+import wave
 
 LOADER_STYLE = """
         html, body {
@@ -238,7 +241,6 @@ LOADER_MARKUP = r"""
     <script>
     (() => {
         let audioCtx = null;
-        let noiseBuf = null;
         let htmlAudioUnlocked = false;
         const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
         const resumeKnownCtx = (ctx) => {
@@ -284,79 +286,60 @@ LOADER_MARKUP = r"""
             } catch (_) {}
             return Boolean(audioCtx && audioCtx.state === "running");
         };
-        window.chPlaySfx = (dur, fStart, fEnd, wave, vol) => {
+        // Fetch each authored cue once. Only retain the current decoded music loop.
+        const cueTimes = /*CUE_TIMES*/{};
+        // The browser can fetch the whole effects bank while Python starts.
+        const bankData = fetch("audio/cues.wav").then(r => r.arrayBuffer()).catch(() => null);
+        let bank = null;
+        const playing = new Set();
+        let music = null, theme = null, muted = false;
+        const decode = async file => {
+            const res = await fetch("audio/" + file);
+            if (!res.ok) throw Error(res.status);
+            return audioCtx.decodeAudioData(await res.arrayBuffer());
+        };
+        window.chPlaySfx = async name => {
+            if (!audioCtx || muted) return;
+            const when = audioCtx.currentTime;
             try {
-                if (!audioCtx) {
-                    window.chUnlockAudio();
+                if (!cueTimes[name]) return;
+                if (!bank) {
+                    bank = bankData.then(bytes => bytes ? audioCtx.decodeAudioData(bytes) : decode("cues.wav"));
                 }
-                if (!audioCtx) return false;
-                resumeKnownCtx(audioCtx);
-                const now = audioCtx.currentTime;
-                const d = Math.max(0.02, Number(dur) || 0.1);
-                const v = Math.max(0.01, Math.min(0.6, (Number(vol) || 0.2) * 0.9));
+                const buffer = await bank;
+                if (muted || audioCtx.currentTime - when > 0.25) return;
+                const src = audioCtx.createBufferSource();
+                src.buffer = buffer;
+                src.connect(audioCtx.destination);
+                playing.add(src);
+                src.onended = () => playing.delete(src);
+                src.start(0, ...cueTimes[name]);
+            } catch (e) { bank = null; }
+        };
+        window.chSetActMusic = async (act, silent) => {
+            muted = Boolean(silent);
+            if (muted) for (const cue of playing) cue.stop();
+            const next = muted ? null : Number(act);
+            if (!audioCtx || next === theme) return;
+            theme = next;
+            if (music) {
+                music.stop();
+                music = null;
+            }
+            if (muted) return;
+            try {
+                const buffer = await decode("theme" + next + ".mp3");
+                if (theme !== next || music) return;
+                music = audioCtx.createBufferSource();
+                music.buffer = buffer;
+                music.loop = true;
                 const gain = audioCtx.createGain();
-                gain.gain.setValueAtTime(v, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + d);
+                gain.gain.setValueAtTime(0, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(1, audioCtx.currentTime + 0.35);
+                music.connect(gain);
                 gain.connect(audioCtx.destination);
-                if (wave === "noise") {
-                    if (!noiseBuf || noiseBuf.sampleRate !== audioCtx.sampleRate) {
-                        const len = Math.max(1, Math.floor(audioCtx.sampleRate * 0.25));
-                        noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-                        const ch = noiseBuf.getChannelData(0);
-                        for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
-                    }
-                    const src = audioCtx.createBufferSource();
-                    src.buffer = noiseBuf;
-                    const filt = audioCtx.createBiquadFilter();
-                    filt.type = "bandpass";
-                    filt.frequency.setValueAtTime(Math.max(80, Number(fStart) || 300), now);
-                    filt.frequency.linearRampToValueAtTime(Math.max(60, Number(fEnd) || 120), now + d);
-                    src.connect(filt);
-                    filt.connect(gain);
-                    src.start(now);
-                    src.stop(now + d);
-                } else {
-                    const osc = audioCtx.createOscillator();
-                    osc.type = (wave === "square" || wave === "triangle" || wave === "sine") ? wave : "square";
-                    osc.frequency.setValueAtTime(Math.max(40, Number(fStart) || 220), now);
-                    osc.frequency.linearRampToValueAtTime(Math.max(40, Number(fEnd) || 220), now + d);
-                    osc.connect(gain);
-                    osc.start(now);
-                    osc.stop(now + d);
-                }
-                return audioCtx.state === "running";
-            } catch (_) {
-                return false;
-            }
-        };
-        let actMusicTimer = null;
-        let actMusicIdx = 0;
-        let actStep = 0;
-        const actPatterns = {
-            1: [[110, 130.8, 146.8, 130.8, 98, 110, 130.8, 110], "triangle", 360, 0.045],
-            2: [[130.8, 155.6, 174.6, 196, 155.6, 130.8, 146.8, 196], "square", 260, 0.032],
-            3: [[220, 261.6, 329.6, 293.7, 261.6, 293.7, 392, 329.6], "triangle", 240, 0.042],
-            4: [[196, 246.9, 293.7, 392, 293.7, 329.6, 392, 493.9], "square", 210, 0.032],
-            5: [[146.8, 220, 261.6, 329.6, 349.2, 329.6, 261.6, 220], "triangle", 280, 0.048],
-        };
-        window.chSetActMusic = (act, muted) => {
-            if (muted || !act) {
-                if (actMusicTimer) { clearInterval(actMusicTimer); actMusicTimer = null; }
-                actMusicIdx = 0;
-                return;
-            }
-            if (actMusicIdx === Number(act) && actMusicTimer) return;
-            if (actMusicTimer) clearInterval(actMusicTimer);
-            actMusicIdx = Number(act);
-            const pat = actPatterns[actMusicIdx] || actPatterns[1];
-            actStep = 0;
-            actMusicTimer = setInterval(() => {
-                if (!audioCtx || audioCtx.state !== "running") return;
-                const notes = pat[0];
-                const f = notes[actStep % notes.length];
-                actStep++;
-                window.chPlaySfx(pat[2] / 1250, f, f, pat[1], pat[3]);
-            }, pat[2]);
+                music.start();
+            } catch (e) { if (theme === next) theme = null; }
         };
         const unlockAudio = () => { window.chUnlockAudio(); };
         ["touchend", "pointerup", "mouseup", "click", "keydown"].forEach((ev) => {
@@ -610,7 +593,22 @@ def main(argv: list[str] | None = None) -> int:
         print("Usage: python scripts/polish_web_html.py <path/to/index.html>", file=sys.stderr)
         return 2
     target = Path(args[0])
-    target.write_text(polish_html(target.read_text(encoding="utf-8")), encoding="utf-8")
+    audio = Path(__file__).resolve().parents[1] / "src/cathunter/assets/audio"
+    dest = target.parent / "audio"
+    dest.mkdir(exist_ok=True)
+    for track in audio.glob("theme*.mp3"):
+        shutil.copyfile(track, dest / track.name)
+    timings = {}
+    with wave.open(str(dest / "cues.wav"), "wb") as bank:
+        for cue in sorted(audio.glob("*.wav")):
+            with wave.open(str(cue), "rb") as clip:
+                if not timings:
+                    bank.setparams(clip.getparams())
+                rate = clip.getframerate()
+                timings[cue.stem] = [bank.tell() / rate, clip.getnframes() / rate]
+                bank.writeframes(clip.readframes(clip.getnframes()))
+    html = polish_html(target.read_text(encoding="utf-8"))
+    target.write_text(html.replace("/*CUE_TIMES*/{}", json.dumps(timings)), encoding="utf-8")
     return 0
 
 

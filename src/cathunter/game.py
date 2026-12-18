@@ -22,6 +22,7 @@ from cathunter.constants import (
     COL_RAT_SPINE,
     COL_UI_TEXT,
     FPS,
+    HARD_LAND_SPEED,
     MAX_HEALTH,
     SLAM_BOUNCE_Y,
     VIRTUAL_HEIGHT,
@@ -45,13 +46,12 @@ from cathunter.renderer import (
     draw_overlay,
     draw_text_outlined,
     draw_text_pop,
-    draw_title_ledge,
     overlay_button_rect,
 )
 from cathunter.savegame import SaveData, SaveManager
 from cathunter.settings import ACTION_LABELS, SettingsManager
-from cathunter.sound import SoundManager
-from cathunter.sprites import draw_cat_bed, draw_tuxedo_cat
+from cathunter.sound import SoundManager, TITLE_THEME
+from cathunter.title import AMBER, CREAM, INK, draw_lookout, option_rect
 from cathunter.touch import RECT_PAUSE, RECT_RESTART, TouchController
 
 
@@ -96,8 +96,7 @@ class Game:
         self.settings = SettingsManager(path=settings_path)
         self.save_manager = SaveManager(path=save_path)
         self.saved_run: SaveData | None = self.save_manager.load()
-        self.sound = SoundManager(enabled=not headless)
-        self.sound.sync_muted(self.settings.muted)
+        self.sound = SoundManager(enabled=not headless, muted=self.settings.muted)
         self._in_gravity_field = False
         self.touch = TouchController()
 
@@ -144,6 +143,7 @@ class Game:
         self.respawn_timer = 0.0
         self.banner_timer = 2.4
         self.global_time = 0.0
+        self.title_time = 0.0
 
         self.transition_timer = 0.0
         self.transition_duration = 2.65
@@ -246,16 +246,16 @@ class Game:
 
     def _title_menu_options(self) -> list[tuple[str, str]]:
         if self.saved_run is not None:
-            del_label = "CONFIRM DELETE? (ENTER)" if self.confirm_delete_save else "DELETE SAVE"
+            del_label = "CONFIRM DELETE?" if self.confirm_delete_save else "DELETE SAVE"
             return [
                 ("continue", f"CONTINUE (STAGE {self.saved_run.level_index + 1}/{NUM_LEVELS})"),
                 ("new_game", "NEW GAME"),
-                ("settings", "SETTINGS (KEYBINDS)"),
+                ("settings", "SETTINGS"),
                 ("delete_save", del_label),
             ]
         return [
             ("new_game", "START GAME"),
-            ("settings", "SETTINGS (KEYBINDS)"),
+            ("settings", "SETTINGS"),
         ]
 
     def start_new_game(self) -> None:
@@ -384,7 +384,7 @@ class Game:
     def _damage_player(self, knock_dir: int = 0, hazard_reset: bool = False) -> None:
         if not self.player.take_damage(1, knock_dir=knock_dir):
             return
-        self.sound.play("hurt")
+        self.sound.play("death" if self.player.dead else "hurt")
         self.shake_mag = 5.5
         self.hitstop_timer = 0.06
         self._spawn_burst(
@@ -417,7 +417,7 @@ class Game:
 
     def _handle_rat_defeat(self, rat) -> None:
         self.rats_hunted += 1
-        self.sound.play("rat_hit")
+        self.sound.play("rat_defeat")
         self.hitstop_timer = 0.045
         self.shake_mag = max(self.shake_mag, 4.0)
         self._spawn_burst(rat.x + rat.w / 2, rat.y + rat.h / 2, COL_RAT_MUTANT, 14)
@@ -607,6 +607,7 @@ class Game:
                 self.player.grant_combat_invuln(0.45)
                 if rat.invuln_timer > 0.0:
                     continue
+                self.player.bite_connected = bite_active
                 killed = rat.take_damage(1)
                 if slam_active and not bite_rebounded:
                     bite_rebounded = True
@@ -695,6 +696,8 @@ class Game:
     def step(self, dt: float, inp: InputState) -> None:
         """Advance one simulation tick (used both by main loop and unit tests)."""
         self.global_time += dt
+        if self.state == "TITLE":
+            self.title_time += dt
         for sp in self.spores:
             sp[1] -= sp[2] * dt
             if sp[1] < 0:
@@ -731,7 +734,10 @@ class Game:
 
         pr_before = self.player.rect
         for mp in self.level.moving_platforms:
+            direction = mp.direction
             mp.update(dt)
+            if mp.style == "train" and direction != mp.direction and abs(mp.rect.centerx - pr_before.centerx) < 175:
+                self.sound.play("train_warn")
             if pygame.Rect(pr_before.left, pr_before.bottom, pr_before.width, 2).colliderect(mp.rect) and self.player.vy >= 0.0:
                 self.player.x += mp.dx
                 self.player.y += mp.dy
@@ -799,14 +805,15 @@ class Game:
             conveyor_vx=conv_vx,
             max_stamina_mult=1.5 if self.settings.assist_mode else 1.0,
         )
-        for ev_name in ("jump", "walljump", "dash", "bite"):
+        for ev_name in ("jump", "walljump", "dash", "bite", "slam"):
             if events.get(ev_name):
                 self.sound.play(ev_name)
         if events.get("footstep"):
             self.sound.play("step")
         if events.get("land"):
-            self.sound.play("land")
-            if float(events["land"]) > 175.0:
+            hard_landing = float(events["land"]) > HARD_LAND_SPEED
+            self.sound.play("land_hard" if hard_landing else "land")
+            if hard_landing:
                 self.shake_mag = max(self.shake_mag, 1.8)
         if "hitstop" in events:
             self.hitstop_timer = float(events["hitstop"])
@@ -854,106 +861,40 @@ class Game:
         )
 
     def _draw_title(self) -> None:
-        self._draw_background(self.global_time * 18.0, 0.0)
-        cx = VIRTUAL_WIDTH // 2
-
-        draw_text_pop(self.canvas, "CAT HUNTER", self.font_lg, COL_GOLD, cx, 10, shadow_offset=2)
-        draw_text_pop(self.canvas, "The Journey to the Top", self.font_md, COL_DASH_READY, cx, 35, shadow_offset=2)
-
-        ledge_x, ledge_y, ledge_w = 136, 98, 208
-        draw_title_ledge(self.canvas, self._preview_level.biome, ledge_x, ledge_y, ledge_w)
-        draw_cat_bed(self.canvas, 294, ledge_y - 9)
-
-        cycle = self.global_time % 16.0
-        cat_y = float(ledge_y - 14)
-        cat_anim_t = self.global_time
-        if cycle < 2.2:
-            cat_x, cat_facing, cat_state = 302.0 + (214.0 - 302.0) * (cycle / 2.2), -1, "walk"
-        elif cycle < 3.0:
-            cat_x, cat_facing, cat_state = 214.0, -1, "idle"
-        elif cycle < 3.35:
-            cat_x, cat_facing, cat_state = 214.0, -1, "sit_trans"
-            cat_anim_t = cycle - 3.0
-        elif cycle < 4.5:
-            cat_x, cat_facing, cat_state = 214.0, -1, "sit"
-        elif cycle < 6.0:
-            cat_x, cat_facing, cat_state = 214.0 + (154.0 - 214.0) * ((cycle - 4.5) / 1.5), -1, "prowl"
-        elif cycle < 6.8:
-            cat_x, cat_facing, cat_state = 154.0, 1, "idle"
-        elif cycle < 9.2:
-            cat_x, cat_facing, cat_state = 154.0 + (302.0 - 154.0) * ((cycle - 6.8) / 2.4), 1, "run"
-        elif cycle < 9.55:
-            cat_x, cat_facing, cat_state = 302.0, -1, "sit_trans"
-            cat_anim_t = cycle - 9.2
-        elif cycle < 10.6:
-            cat_x, cat_facing, cat_state = 302.0, -1, "sit"
-        elif cycle < 14.8:
-            cat_x, cat_y, cat_facing, cat_state = 302.0, float(ledge_y - 13), -1, "sleep"
+        draw_lookout(self.canvas, self.title_time, self._preview_level.index // 3, self.selected_skin)
+        if self.saved_run:
+            label = f"{self._preview_level.name.upper()}   {len(self.saved_run.collected_fish_ids)}/{NUM_LEVELS} FISH"
         else:
-            cat_x, cat_facing, cat_state = 302.0, -1, "idle"
-
-        draw_tuxedo_cat(self.canvas, cat_x, cat_y, cat_facing, True, cat_state, cat_anim_t, skin=self.selected_skin)
-
-        if cat_state == "sleep":
-            sleep_elapsed = cycle - 10.6
-            for i in range(2):
-                zt = (sleep_elapsed + i * 0.9) % 1.8
-                zx = int(round(cat_x + 4 + math.sin(zt * 3.0) * 3))
-                zy = int(round(cat_y - 4 - zt * 11.0))
-                draw_text_outlined(self.canvas, "z" if i == 0 else "Z", self.font_sm, COL_DASH_READY, zx, zy, shadow_offset=1)
-
-        panel_w, panel_h, panel_y = 376, 44, 113
-        panel_x = (VIRTUAL_WIDTH - panel_w) // 2
-        panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
-        panel.fill((8, 10, 22, 215))
-        pygame.draw.rect(panel, COL_DASH_READY, (0, 0, panel_w, panel_h), 1)
-        self.canvas.blit(panel, (panel_x, panel_y))
-
-        move_str = f"{self.settings.format_binding('move_left')} / {self.settings.format_binding('move_right')}"
-        saved_line = (
-            (
-                f"SAVE: {self._preview_level.name}  |  FISH: {len(self.saved_run.collected_fish_ids)}/{NUM_LEVELS}",
-                COL_GOLD,
-            )
-            if self.saved_run is not None
-            else ("Tip: Cat food bowls save! Bite Attack spiked rats & bosses!", COL_GOLD)
-        )
-        controls = [
-            (f"MOVE: {move_str}   JUMP: {self.settings.format_binding('jump')}   BITE: {self.settings.format_binding('attack')}", COL_UI_TEXT),
-            (
-                f"DASH: {self.settings.format_binding('dash')}   CLIMB: {self.settings.format_binding('grab')}   "
-                f"RESTART: {self.settings.format_binding('restart')}",
-                COL_UI_TEXT,
-            ),
-            saved_line,
-        ]
-        for idx, (line, col) in enumerate(controls):
-            draw_text_pop(self.canvas, line, self.font_sm, col, cx, panel_y + 4 + idx * 13, shadow_offset=1)
-
+            label = "T H E  J O U R N E Y  T O  T H E  T O P"
+        draw_text_pop(self.canvas, label, self.font_sm, CREAM, 129, 130, shadow_offset=1)
         options = self._title_menu_options()
-        btn_h = 18 if len(options) > 2 else 21
-        pitch = 21 if len(options) > 2 else 26
-        start_btn_y = 163 if len(options) > 2 else 176
         for idx, (opt_id, label) in enumerate(options):
+            box = option_rect(idx, len(options))
             selected = idx == self.title_menu_index
-            btn_w = 248
-            btn_x = (VIRTUAL_WIDTH - btn_w) // 2
-            btn_y = start_btn_y + idx * pitch
-            btn_bg = pygame.Surface((btn_w, btn_h), pygame.SRCALPHA)
-            if opt_id == "delete_save" and self.confirm_delete_save:
-                btn_bg.fill((72, 18, 28, 235))
-                border_col, txt_col = (255, 95, 115), (255, 160, 175)
-            else:
-                btn_bg.fill((18, 26, 50, 235) if selected else (10, 14, 28, 200))
-                border_col = COL_GOLD if selected else (75, 95, 130)
-                txt_col = COL_GOLD if selected else (200, 215, 235)
-            pygame.draw.rect(btn_bg, border_col, (0, 0, btn_w, btn_h), 2 if selected else 1)
-            self.canvas.blit(btn_bg, (btn_x, btn_y))
-
-            text = f"> {label} <" if selected else label
-            draw_text_pop(self.canvas, text, self.font_md, txt_col, cx, btn_y + (2 if btn_h <= 18 else 3), shadow_offset=1)
-
-        draw_text_pop(self.canvas, "UP/DOWN: Select   SPACE/ENTER: Confirm", self.font_sm, (215, 232, 255), cx, 250, shadow_offset=1)
+            warning = opt_id == "delete_save" and self.confirm_delete_save
+            if selected:
+                fill = (255, 99, 115) if warning else AMBER
+                pygame.draw.rect(self.canvas, (147, 49, 72), box.move(0, 2), border_radius=3)
+                pygame.draw.rect(self.canvas, fill, box, border_radius=3)
+                pygame.draw.line(self.canvas, CREAM, (box.left+4, box.top), (box.right-5, box.top))
+                x, y = box.left+14+round(math.sin(self.global_time*6)), box.centery
+                pygame.draw.polygon(self.canvas, INK, [(x-2,y-5),(x+4,y),(x-2,y+5)])
+            text = self.font_md.render(label, False, INK if selected else CREAM)
+            self.canvas.blit(text, text.get_rect(center=box.center))
+        pygame.draw.rect(self.canvas, INK, (0,246,VIRTUAL_WIDTH,24))
+        hints = "UP/DOWN  Select    ENTER  Confirm    TAB  Stages"
+        if self.touch.should_show(self.settings.touch_mode):
+            hints = "Tap an option to select it"
+        elif self.title_time % 15 >= 6:
+            groups = (
+                (("Left", "move_left"), ("Right", "move_right"), ("Jump", "jump")),
+                (("Bite", "attack"), ("Dash", "dash"), ("Climb", "grab"), ("Restart", "restart")),
+            )
+            actions = groups[int(self.title_time % 15 >= 10.5)]
+            bindings = "    ".join(f"{name} {self.settings.format_binding(key)}" for name, key in actions)
+            if self.font_sm.size(bindings)[0] < VIRTUAL_WIDTH - 10:
+                hints = bindings
+        draw_text_pop(self.canvas, hints, self.font_sm, (193,191,231), 240, 252, shadow_offset=1)
 
     @staticmethod
     def _settings_layout() -> tuple[int, int, int, int, int, int]:
@@ -1210,6 +1151,8 @@ class Game:
         self.settings.save()
 
     def _activate_title_option(self, opt_id: str) -> None:
+        if opt_id != "delete_save":
+            self.sound.play("confirm")
         if opt_id == "continue":
             self.continue_saved_game()
         elif opt_id == "new_game":
@@ -1223,7 +1166,7 @@ class Game:
                 self.sound.play("rat_hit")
             else:
                 self.confirm_delete_save = True
-                self.sound.play("jump")
+                self.sound.play("cursor")
 
     def _handle_title_key(self, key: int) -> bool:
         options = self._title_menu_options()
@@ -1231,11 +1174,11 @@ class Game:
         if key in (pygame.K_UP, pygame.K_w):
             self.title_menu_index = (self.title_menu_index - 1) % n_opts
             self.confirm_delete_save = False
-            self.sound.play("jump")
+            self.sound.play("cursor")
         elif key in (pygame.K_DOWN, pygame.K_s):
             self.title_menu_index = (self.title_menu_index + 1) % n_opts
             self.confirm_delete_save = False
-            self.sound.play("jump")
+            self.sound.play("cursor")
         elif key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_z):
             opt_id, _ = options[self.title_menu_index]
             self._activate_title_option(opt_id)
@@ -1254,7 +1197,7 @@ class Game:
             self._toggle_mute()
         elif idx == num_actions + 1:
             self.settings.cycle_touch_mode()
-            self.sound.play("jump")
+            self.sound.play("cursor")
         elif idx == num_actions + 2:
             self.settings.reset_defaults()
             self.sound.play("checkpoint")
@@ -1263,7 +1206,7 @@ class Game:
             self.sound.play("crystal")
         elif idx == num_actions + 4:
             self.settings.cycle_screen_shake()
-            self.sound.play("jump")
+            self.sound.play("cursor")
         elif idx == num_actions + 5:
             self.settings.toggle_assist_mode()
             self.player.max_health = 5 if self.settings.assist_mode else MAX_HEALTH
@@ -1296,13 +1239,10 @@ class Game:
         tx, ty = pos
         if self.state == "TITLE":
             options = self._title_menu_options()
-            btn_h = 18 if len(options) > 2 else 21
-            pitch = 21 if len(options) > 2 else 26
-            start_btn_y = 163 if len(options) > 2 else 176
-            btn_x = (VIRTUAL_WIDTH - 248) // 2
             for idx, (opt_id, _) in enumerate(options):
-                rect = pygame.Rect(btn_x, start_btn_y + idx * pitch, 248, btn_h)
+                rect = option_rect(idx, len(options))
                 if rect.collidepoint(tx, ty):
+                    self.touch.clear()
                     self.title_menu_index = idx
                     self._activate_title_option(opt_id)
                     return
@@ -1360,6 +1300,8 @@ class Game:
             self.title_menu_index = 0
             self.confirm_delete_save = False
             self.state = "TITLE"
+            self.title_time = 0.0
+            self.sound.set_act(TITLE_THEME)
         elif idx == 5:
             self.stage_select_index = self.level_index
             self.stage_select_return = "PAUSED"

@@ -6,6 +6,8 @@ import math
 import pygame
 
 from cathunter.constants import (
+    BITE_DURATION,
+    LAND_DURATION,
     CAT_SKINS,
     COL_CAT_BLACK,
     COL_CAT_COLLAR,
@@ -65,11 +67,11 @@ _CAT_HEAD_OPEN = [
     "..........#P#..#P#..........",
     "..........#p#..#p#..........",
     "..........#p####p#..........",
-    ".........#G######G#.........",
-    ".........#e#e##e#e#.........",
-    ".........#Y#Y##Y#Y#.........",
-    ".........##y####y##.........",
-    "..........########..........",
+    ".........#GG#G#####.........",
+    ".........#e#Y##e#Y#.........",
+    ".........#y#Y##y#Y#.........",
+    "........w##yWPPWy##w........",
+    ".......w..#Ww##wW#..w.......",
     "...........CCgCCC...........",
 ]
 
@@ -79,11 +81,11 @@ _CAT_HEAD_TWITCH = [
     "..........#P#...#P#.........",
     "..........#p#..##p#.........",
     "..........#p####p#..........",
-    ".........#G######G#.........",
-    ".........#e#e##e#e#.........",
-    ".........#Y#Y##Y#Y#.........",
-    ".........##y####y##.........",
-    "..........########..........",
+    ".........#GG#G#####.........",
+    ".........#e#Y##e#Y#.........",
+    ".........#y#Y##y#Y#.........",
+    "........w##yWPPWy##w........",
+    ".......w..#Ww##wW#..w.......",
     "...........CCgCCC...........",
 ]
 
@@ -93,11 +95,11 @@ _CAT_HEAD_BLINK = [
     "..........#P#..#P#..........",
     "..........#p#..#p#..........",
     "..........#p####p#..........",
-    ".........#G######G#.........",
+    ".........#GG#G#####.........",
     ".........##########.........",
     ".........#yy####yy#.........",
-    ".........##########.........",
-    "..........########..........",
+    "........w###WPPW###w........",
+    ".......w..#Ww##wW#..w.......",
     "...........CCgCCC...........",
 ]
 
@@ -107,11 +109,11 @@ _CAT_HEAD_LOW = [
     ".........##....##...........",
     ".........#P#..#P#...........",
     ".........#p####p#...........",
-    ".........#G######G#.........",
-    ".........#e#e##e#e#.........",
-    ".........#Y#Y##Y#Y#.........",
-    ".........##y####y##.........",
-    "..........########..........",
+    ".........#GG#G#####.........",
+    ".........#e#Y##e#Y#.........",
+    ".........#y#Y##y#Y#.........",
+    "........w##yWPPWy##w........",
+    ".......w..#Ww##wW#..w.......",
     "...........CCgCCC...........",
 ]
 
@@ -767,6 +769,28 @@ _CAT_LAND_FRAMES: list[tuple[int, int, str, list[str]]] = [
     ]),
 ]
 
+# Paw contact, compression, release, overshoot, settle. Use a planted
+# stance for the overshoot, with the tail still catching up to the head.
+_CAT_LAND_FRAMES.insert(0, (3, 5, "low", [
+    "...##.......................",
+    "..#..#......................",
+    ".....#......................",
+    ".....#......................",
+    ".....#..###########.........",
+    "......##G#######GwW#........",
+    "......##G########wW#........",
+    "......###########WW##.......",
+    ".....###G########WW##.......",
+    ".....###G#....G##WW##.......",
+    "....##..G......G...##.......",
+    "....##...G.....G....##......",
+    "....WW...ww....ww...WW......",
+]))
+_CAT_LAND_FRAMES.extend([
+    (1, 1, "twitch", _CAT_IDLE_FRAMES[4][3]),
+    (2, 3, "open", _CAT_IDLE_FRAMES[2][3]),
+])
+
 _CAT_CROUCH_FRAMES: list[tuple[int, int, str, list[str]]] = [
     (3, 5, "low", [
         "............................",
@@ -965,10 +989,50 @@ _ANIM_SEQUENCES: dict[str, tuple[float, list[tuple[int, int, str, list[str]]]]] 
     "jump": (10.0, _CAT_JUMP_RISE_FRAMES),
     "jump_apex": (8.0, _CAT_JUMP_APEX_FRAMES),
     "fall": (12.0, _CAT_FALL_FRAMES),
-    "land": (15.5, _CAT_LAND_FRAMES),
+    "land": (len(_CAT_LAND_FRAMES) / LAND_DURATION, _CAT_LAND_FRAMES),
     "climb_move": (14.0, _CAT_CLIMB_FRAMES),
     "wall_slide": (8.0, _CAT_WALL_SLIDE_FRAMES),
 }
+
+
+# In profile the jaw is separate from the cheek, so the fangs close
+# around the target while the neck and forelegs follow through.
+_BITE_HEAD = [
+    ".#......#.....",
+    ".##....##.....",
+    ".#P#..#p#.....",
+    "..#p######....",
+    "..#GG#####....",
+    ".#######eY#...",
+    ".##G###yY##PP.",
+    ".######WWWWW#.",
+    "..##w##W#..W..",
+    "..#CCgC#......",
+]
+
+
+def _draw_bite(canvas, palette, t, silhouette):
+    # anticipation, extension, snap, follow-through, recovery
+    frame = min(4, int(max(0, t) * 5 / BITE_DURATION))
+    x, y, gap = [(15, 5, 2), (20, 3, 4), (22, 5, 0), (20, 6, 0), (17, 4, 1)][frame]
+    legs = (_CAT_LAND_FRAMES[0], _CAT_SPRINT_FRAMES[1], _CAT_SPRINT_FRAMES[1],
+            _CAT_SPRINT_FRAMES[3], _CAT_LAND_FRAMES[2])[frame]
+    _blit_pixel_rows(canvas, legs[3], palette, ox=8, oy=9)
+    _blit_pixel_rows(canvas, _BITE_HEAD, palette, ox=x, oy=y)
+    if gap:
+        pygame.draw.rect(canvas, palette["#"], (x+6, y+9, 3, gap))
+        pygame.draw.line(canvas, palette["P"], (x+8, y+8), (x+10, y+8+gap))
+    _blit_pixel_rows(canvas, ["...W.", "wWWW#", ".###."], palette, ox=x+8, oy=y+7+gap)
+    if not silhouette and frame in (1, 2, 3):
+        for side in (-1, 1):
+            if frame == 1:
+                points = [(30, 12+side*9), (34, 12+side*7), (38, 12+side*4)]
+            else:
+                points = [(35, 12+side*5), (39, 12+side*2), (40, 12)]
+            if frame == 3:
+                points = [(39, 12+side*3), (41, 12+side*5)]
+            pygame.draw.lines(canvas, palette["e"], False, points)
+            canvas.set_at(points[0], palette["g"])
 
 
 def draw_tuxedo_cat(
@@ -986,13 +1050,13 @@ def draw_tuxedo_cat(
     color_override: tuple[int, int, int] | None = None,
     skin: str = "tuxedo",
     rim_light: bool = False,
+    hard_landing: bool = False,
 ) -> None:
     """Draw the expressive stray cat sprite onto `surface` at screen (x, y)."""
     if invuln_blink:
         return
 
-    canvas_w = 32 if state == "bite" else 28
-    sprite_ox = 2 if state == "bite" else 0
+    canvas_w = 44 if state == "bite" else 28
     canvas = pygame.Surface((canvas_w, 24), pygame.SRCALPHA)
     collar_col = COL_CAT_COLLAR if has_dash else COL_CAT_COLLAR_EMPTY
     if stamina_low and int(anim_time * 16) % 2 == 0:
@@ -1037,7 +1101,12 @@ def draw_tuxedo_cat(
 
     if state in _ANIM_SEQUENCES:
         fps, frames = _ANIM_SEQUENCES[state]
-        idx = int(max(0.0, anim_time) * fps) % len(frames)
+        tick = int(max(0.0, anim_time) * fps)
+        idx = min(tick, len(frames)-1) if state == "land" else tick % len(frames)
+        if state == "land" and idx == 1 and hard_landing:
+            squash_x, squash_y = 1.14, 0.87
+            blinking = True
+            head_variant = "blink"
         head_ox, head_oy, seq_head, body_rows = frames[idx]
         if not blinking:
             head_variant = seq_head
@@ -1081,42 +1150,14 @@ def draw_tuxedo_cat(
             canvas.set_at((12, 23), palette["P"])
             canvas.set_at((17, 23), palette["P"])
     elif state == "bite":
-        chomp = int(anim_time * 24.0) % 2
-        head_ox, head_oy, _, body_rows = _CAT_SPRINT_FRAMES[1]
-        head_ox = sprite_ox + (3 if chomp == 0 else 4)
-        head_oy = 3
-        head_rows = _HEAD_VARIANTS[head_variant]
-        _blit_pixel_rows(canvas, body_rows, palette, ox=sprite_ox, oy=body_oy)
-        _blit_pixel_rows(canvas, head_rows, palette, ox=head_ox, oy=head_oy)
-        if not color_override:
-            fang_col = palette["W"]
-            bite_pink = palette["P"]
-            jaw_x = head_ox + 17
-            if chomp == 0:
-                pygame.draw.rect(canvas, bite_pink, (jaw_x, head_oy + 6, 4, 4))
-                pygame.draw.line(canvas, fang_col, (jaw_x + 1, head_oy + 5), (jaw_x + 2, head_oy + 6), 1)
-                canvas.set_at((jaw_x + 3, head_oy + 6), fang_col)
-                pygame.draw.line(canvas, fang_col, (jaw_x + 1, head_oy + 10), (jaw_x + 2, head_oy + 9), 1)
-                canvas.set_at((jaw_x + 3, head_oy + 9), fang_col)
-                pygame.draw.line(canvas, (255, 236, 190), (jaw_x + 5, head_oy + 4), (jaw_x + 6, head_oy + 11), 1)
-            else:
-                pygame.draw.rect(canvas, fang_col, (jaw_x + 1, head_oy + 7, 3, 2))
-                canvas.set_at((jaw_x + 2, head_oy + 6), bite_pink)
-                canvas.set_at((jaw_x + 2, head_oy + 9), bite_pink)
-                for ay in range(-4, 5):
-                    ax = jaw_x + 6 - abs(ay) // 2
-                    if 0 <= head_oy + 8 + ay < 24 and ax < canvas_w:
-                        canvas.set_at((ax, head_oy + 8 + ay), fang_col)
-                        if ax - 1 >= 0 and abs(ay) <= 2:
-                            canvas.set_at((ax - 1, head_oy + 8 + ay), bite_pink)
-        body_rows = None
+        _draw_bite(canvas, palette, anim_time, bool(color_override))
     else:
         head_ox, head_oy, _, body_rows = _CAT_IDLE_FRAMES[0]
 
     if body_rows is not None:
         head_rows = _HEAD_VARIANTS[head_variant]
-        _blit_pixel_rows(canvas, body_rows, palette, ox=sprite_ox, oy=body_oy)
-        _blit_pixel_rows(canvas, head_rows, palette, ox=sprite_ox + head_ox, oy=head_oy)
+        _blit_pixel_rows(canvas, body_rows, palette, ox=0, oy=body_oy)
+        _blit_pixel_rows(canvas, head_rows, palette, ox=head_ox, oy=head_oy)
 
     if state.startswith("dash") and not color_override:
         streak_x = 0 if int(anim_time * 28.0) % 2 == 0 else 2

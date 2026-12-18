@@ -32,11 +32,12 @@ You play as a sharp-eyed black-and-white cat on a relentless climb to the top. A
   - **Levels 7–9 · Above the City** take the cat from balloon jumps on neon roofs into containment labs and the fight with Experiment R-09.
   - **Levels 10–12 · Launch Facility** connect the Gantry Defender, the windy launch tower and the Flight Commander in low gravity.
   - **Levels 13–15 · Orbit** lead through a docking station and the Cosmic Hive to the Rat Emperor.
+- **Original soundtrack** includes a title theme, five act themes and 27 effects. Desktop and web use the same recordings. To regenerate the files, run `python scripts/score.py` with NumPy installed and FFmpeg on your path. These tools are only needed to edit the score.
 - **Ascent sequences** follow your cat between stages with wall kicks, changing scenery and an elevation readout. Press Space, Enter or tap to skip.
 - **Predetermined Enemy Patrol & AI**: Ground and winged enemies follow safe, platform-computed patrol bounds (`patrol_min_x` / `patrol_max_x`) so they dynamically chase, telegraph, or charge without walking off ledges into gaps or hazards.
 - **Persistent Progression & Custom Controls**:
   - Auto-saves run state (current stage, collected fish treats, timer, deaths, and rats hunted) to `~/.config/cathunter/save.json`, supporting **Continue**, **New Game**, and **Delete Save**.
-  - The main menu dynamically renders the exact biome atmosphere and platform style of your saved stage while your cat strolls and naps in its bed.
+  - The rooftop title scene shows your selected cat skin, a changing skyline palette for each act and your saved stage and fish count.
   - Full in-game **Settings** menu to rebind all movement, action, and system keys with automatic conflict resolution (`~/.config/cathunter/settings.json`).
 
 ---
@@ -48,7 +49,7 @@ Designed with clean separation of concerns, zero external asset dependencies, an
 - **Decoupled Simulation & Rendering**: `Game` ([game.py](src/cathunter/game.py)) orchestrates an async-capable state machine, fixed-timestep simulation, combat, and keyboard + multi-touch input, while [renderer.py](src/cathunter/renderer.py) handles multi-layer biome parallax, tile styling, weather effects, boss HUD bars, and ascent transitions.
 - **Desktop & Browser Cross-Platform**: Runs natively via SDL2 or compiles to WebAssembly via Pygbag ([main.py](main.py)), automatically switching persistence between local JSON files and browser `localStorage` ([storage.py](src/cathunter/storage.py)) and rendering virtual multi-touch controls ([touch.py](src/cathunter/touch.py)) on mobile browsers.
 - **Data-Driven Entities & Physics**: [entities.py](src/cathunter/entities.py) implements axis-separated AABB collision, corner correction, coyote/buffer timers, and table-driven enemy specifications (`RAT_SPECS`).
-- **Procedural Assets & Audio**: [sprites.py](src/cathunter/sprites.py) renders pixel-art character animations and props onto `480×270` virtual surfaces scaled cleanly to the window, and [sound.py](src/cathunter/sound.py) synthesizes retro sound effects directly via PCM wave generation (`array` + `math`).
+- **Procedural Assets & Audio**: [sprites.py](src/cathunter/sprites.py) renders pixel-art character animations and props onto `480×270` virtual surfaces scaled cleanly to the window, and [score.py](scripts/score.py) renders layered synthesizers, percussion and sound effects to the bundled audio files.
 - **Automated Verification**: [test_mechanics.py](tests/test_mechanics.py) validates physics, combat, persistence, and graph reachability across all 15 maps. [test_level_routes.py](tests/test_level_routes.py) replays movement inputs across all 15 stages with enemies disabled, checks fish collection and safe landings, exercises water retries, and checks every basin and moving platform track. See the [level design notes](docs/level-design.md) for the campaign audit and testing limits.
 
 ### Project Structure
@@ -65,12 +66,12 @@ src/cathunter/
 ├── renderer.py      # Biome parallax, terrain tiles, HUD, and ascent transitions
 ├── savegame.py      # Persistent JSON run save/load/delete manager
 ├── settings.py      # Persistent JSON keybind and audio settings manager
-├── sound.py         # Procedural retro wave SFX synthesizer
-└── sprites.py       # Pixel-art cat, mutated rats, food bowls, beds, and orbs
+├── sound.py         # Playback and music changes between acts
+├── title.py         # Animated rooftop scene and pixel lettering
+├── sprites.py       # Pixel-art cat, mutated rats, food bowls, beds, and orbs
 ├── storage.py       # Cross-platform storage backend (JSON file / browser localStorage)
 └── touch.py         # Multi-touch virtual D-pad, action buttons, and screen-tap handler
-tests/
-└── test_mechanics.py
+tests/              # Mechanics, campaign routes, animation and audio checks
 ```
 
 ---

@@ -37,7 +37,8 @@ jobs:
           rm -rf web_dist
           mkdir -p web_dist
           cp main.py web_dist/
-          cp -r src/cathunter web_dist/cathunter
+          # The HTML postprocessor publishes audio separately for streaming.
+          rsync -a --exclude=/assets/audio/ src/cathunter/ web_dist/cathunter/
           find web_dist -name "__pycache__" -type d -exec rm -rf {} +
 
       - name: Build WebAssembly bundle with Pygbag
