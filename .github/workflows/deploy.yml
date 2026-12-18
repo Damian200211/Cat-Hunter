@@ -34,14 +34,31 @@ jobs:
 
       - name: Stage clean web bundle
         run: |
+          rm -rf web_dist
           mkdir -p web_dist
           cp main.py web_dist/
-          cp -r src web_dist/
+          cp -r src/cathunter web_dist/cathunter
           find web_dist -name "__pycache__" -type d -exec rm -rf {} +
 
       - name: Build WebAssembly bundle with Pygbag
         run: |
-          python -m pygbag --build --ume_block 0 web_dist/main.py
+          python -m pygbag --build --ume_block 0 --title "CatHunter" --app_name cathunter web_dist
+
+      - name: Tune mobile viewport and theme in built HTML
+        run: |
+          python - << 'EOF'
+          from pathlib import Path
+          html_path = Path("web_dist/build/web/index.html")
+          html = html_path.read_text(encoding="utf-8")
+          html = html.replace("background-color:powderblue;", "background-color:#0b0e18;")
+          html = html.replace("background: green;", "background: #141928;")
+          html = html.replace("color: blue;", "color: #f0f4ff; border: 2px solid #48d2ff; font-family: monospace;")
+          html = html.replace(
+              "z-index: 5;",
+              "z-index: 5;\n            touch-action: none;\n            -webkit-user-select: none;\n            user-select: none;\n            -webkit-touch-callout: none;",
+          )
+          html_path.write_text(html, encoding="utf-8")
+          EOF
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3

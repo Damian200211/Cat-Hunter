@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import array
 import math
+import sys
 import pygame
 
 
@@ -15,7 +16,7 @@ class SoundManager:
         self.enabled = False
         self.muted = False
         self.sounds: dict[str, pygame.mixer.Sound] = {}
-        if enabled:
+        if enabled and sys.platform != "emscripten":
             self.ensure_initialized()
 
     def ensure_initialized(self) -> None:

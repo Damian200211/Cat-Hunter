@@ -1,17 +1,20 @@
+# /// script
+# dependencies = ["pygame-ce"]
+# ///
 """WebAssembly (Pygbag) and standalone root entrypoint for CatHunter."""
-
-from __future__ import annotations
 
 import asyncio
 import sys
 from pathlib import Path
 
-_SRC_DIR = Path(__file__).resolve().parent / "src"
+_ROOT_DIR = Path(__file__).resolve().parent
+_SRC_DIR = _ROOT_DIR / "src"
 if _SRC_DIR.is_dir():
     src_str = str(_SRC_DIR)
     if src_str not in sys.path:
         sys.path.insert(0, src_str)
 
+import pygame  # noqa: E402
 from cathunter.game import Game  # noqa: E402
 
 

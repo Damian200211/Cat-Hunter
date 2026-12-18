@@ -6,6 +6,7 @@ import asyncio
 import math
 from pathlib import Path
 import random
+import sys
 import pygame
 
 from cathunter.constants import (
@@ -75,14 +76,20 @@ class Game:
         save_path: Path | None = None,
     ) -> None:
         self.headless = headless
-        if not pygame.get_init():
+        if sys.platform == "emscripten":
+            if not pygame.display.get_init():
+                pygame.display.init()
+            if not pygame.font.get_init():
+                pygame.font.init()
+        elif not pygame.get_init():
             pygame.init()
 
         if headless:
             self.screen = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
         else:
             pygame.display.set_caption("CatHunter - Tuxedo Cat vs Mutated Rats")
-            self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT), pygame.RESIZABLE)
+            flags = 0 if sys.platform == "emscripten" else pygame.RESIZABLE
+            self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT), flags)
 
         self.canvas = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT))
         self.clock = pygame.time.Clock()
@@ -93,9 +100,9 @@ class Game:
         self.sound.muted = self.settings.muted
         self.touch = TouchController()
 
-        self.font_sm = pygame.font.SysFont("monospace", 9, bold=True)
-        self.font_md = pygame.font.SysFont("monospace", 13, bold=True)
-        self.font_lg = pygame.font.SysFont("monospace", 22, bold=True)
+        self.font_sm = self._make_font(9)
+        self.font_md = self._make_font(13)
+        self.font_lg = self._make_font(22)
 
         self.state = "TITLE"  # TITLE | SETTINGS | PLAYING | PAUSED | LEVEL_TRANSITION | VICTORY
         self.title_menu_index = 0
@@ -155,6 +162,13 @@ class Game:
         ]
 
         self._snap_camera()
+
+    @staticmethod
+    def _make_font(size: int) -> pygame.font.Font:
+        """Load built-in font in Emscripten WASM to avoid OS fontconfig stalls."""
+        if sys.platform == "emscripten":
+            return pygame.font.Font(None, max(12, round(size * 1.4)))
+        return pygame.font.SysFont("monospace", size, bold=True)
 
     def _refresh_preview_level(self) -> None:
         idx = self.saved_run.level_index if self.saved_run is not None else 0

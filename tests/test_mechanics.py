@@ -675,6 +675,14 @@ class TestCatHunterMechanics(unittest.TestCase):
         snd.ensure_initialized()
         self.assertFalse(snd.enabled)
 
+        # In Emscripten browser runtime, mixer init is deferred until first user gesture
+        with mock.patch("cathunter.sound.sys.platform", "emscripten"):
+            web_snd = SoundManager(enabled=True)
+            self.assertFalse(web_snd.enabled)
+        with mock.patch("cathunter.game.sys.platform", "emscripten"):
+            web_font = Game._make_font(13)
+            self.assertIsInstance(web_font, pygame.font.Font)
+
 
 if __name__ == "__main__":
     unittest.main()
