@@ -27,6 +27,13 @@ from cathunter.constants import (
 from cathunter.sprites import draw_cat_food_bowl, draw_tuxedo_cat
 
 
+_TEXT_CACHE: dict[tuple, pygame.Surface] = {}
+_SKY_CACHE: dict[tuple, pygame.Surface] = {}
+_SEWER_BRICK_CACHE: pygame.Surface | None = None
+_SPACE_HORIZON_CACHE: dict[tuple[int, int], pygame.Surface] = {}
+_LEVEL_TILE_CACHE: dict[tuple, pygame.Surface] = {}
+
+
 def draw_text_outlined(
     canvas: pygame.Surface,
     text: str,
@@ -39,17 +46,30 @@ def draw_text_outlined(
     outline_color: tuple[int, int, int] = (6, 8, 16),
 ) -> int:
     """Render crisp outlined text with drop shadow. Returns rendered width."""
-    main = font.render(text, True, color)
-    outline = font.render(text, True, outline_color)
-    draw_x = x - main.get_width() // 2 if center else x
-    offsets = {(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)}
-    if shadow_offset > 0:
-        offsets.add((shadow_offset, shadow_offset))
-        offsets.add((shadow_offset, shadow_offset + 1))
-    for ox, oy in offsets:
-        canvas.blit(outline, (draw_x + ox, y + oy))
-    canvas.blit(main, (draw_x, y))
-    return main.get_width()
+    key = (id(font), text, color, outline_color, shadow_offset)
+    cached = _TEXT_CACHE.get(key)
+    if cached is None:
+        main = font.render(text, True, color)
+        outline = font.render(text, True, outline_color)
+        mw, mh = main.get_size()
+        pad_r = max(1, shadow_offset)
+        pad_b = max(1, shadow_offset + 1)
+        surf = pygame.Surface((mw + 1 + pad_r, mh + 1 + pad_b), pygame.SRCALPHA)
+        offsets = {(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)}
+        if shadow_offset > 0:
+            offsets.add((shadow_offset, shadow_offset))
+            offsets.add((shadow_offset, shadow_offset + 1))
+        for ox, oy in offsets:
+            surf.blit(outline, (1 + ox, 1 + oy))
+        surf.blit(main, (1, 1))
+        if len(_TEXT_CACHE) >= 256:
+            _TEXT_CACHE.clear()
+        _TEXT_CACHE[key] = (surf, mw)
+        cached = (surf, mw)
+    surf, mw = cached
+    draw_x = x - mw // 2 if center else x
+    canvas.blit(surf, (draw_x - 1, y - 1))
+    return mw
 
 
 def draw_text_pop(
@@ -66,11 +86,16 @@ def draw_text_pop(
 
 
 def _draw_sewer_bg(canvas, style, stage, cam_x, cam_y, spores):
-    # Offset the brick joints and arch rings so the vaults read behind the playable masonry.
-    brick = (24, 43, 42)
-    for row in range(2, 24):
-        for x in range(-32, 481, 32):
-            pygame.draw.rect(canvas, brick, (x+(row%2)*16-int(cam_x*.09)%32, row*12, 31, 11), 1)
+    global _SEWER_BRICK_CACHE
+    if _SEWER_BRICK_CACHE is None:
+        brick = (24, 43, 42)
+        bricks = pygame.Surface((VIRTUAL_WIDTH + 64, VIRTUAL_HEIGHT), pygame.SRCALPHA)
+        for row in range(2, 24):
+            off = (row % 2) * 16
+            for x in range(-32, VIRTUAL_WIDTH + 32, 32):
+                pygame.draw.rect(bricks, brick, (x + off + 32, row * 12, 31, 11), 1)
+        _SEWER_BRICK_CACHE = bricks
+    canvas.blit(_SEWER_BRICK_CACHE, (-32 - int(cam_x * 0.09) % 32, 0))
     glow = [(60, 103, 79), (40, 103, 115), (105, 65, 54)][stage]
     for x in range(42 - int(cam_x*.19)%122, 540, 122):
         y = 102 - round(cam_y*.2)
@@ -237,18 +262,20 @@ def _draw_space_bg(canvas, stage, cam_x, global_time, spores):
     pygame.draw.arc(canvas,(133,191,224),(px-43,py-6,86,14),math.pi*.87,math.pi*2.13,2)
     for sx, sy, _ in spores:
         canvas.set_at((int(sx)%480,int(sy)%270),(147,120,189))
-    # The planet recedes under the station as the climb continues.
+    # The planet recedes under the station as the climb continues (cached per stage).
     horizon = {11:117,12:157,13:186,14:208}[stage]
-    for x in range(0,480,3):
-        y = horizon + int((x-240)**2/840)
-        if y>=270:
-            continue
-        for dy, col in ((0,(27,62,117)),(3,(72,146,197)),(5,(138,205,219)),(7,(37,96,160)),(17,(29,67,134)),(36,(22,46,96))):
-            pygame.draw.rect(canvas,col,(x,y+dy,3,140))
-        for j in range(3):
-            phase = (x + int(cam_x*.06) + 75*j)/21
-            if math.sin(phase)+.5*math.cos(phase*3)>.1:
-                pygame.draw.rect(canvas,(81,137,176),(x,y+9+12*j+int(3*math.sin(phase*1.6)),3,2+j))
+    hkey = (stage, horizon)
+    hsurf = _SPACE_HORIZON_CACHE.get(hkey)
+    if hsurf is None:
+        hsurf = pygame.Surface((480, 270), pygame.SRCALPHA)
+        for x in range(0, 480, 3):
+            y = horizon + int((x - 240) ** 2 / 840)
+            if y >= 270:
+                continue
+            for dy, col in ((0,(27,62,117)),(3,(72,146,197)),(5,(138,205,219)),(7,(37,96,160)),(17,(29,67,134)),(36,(22,46,96))):
+                pygame.draw.rect(hsurf, col, (x, y + dy, 3, 140))
+        _SPACE_HORIZON_CACHE[hkey] = hsurf
+    canvas.blit(hsurf, (0, 0))
     if stage in (13,14):
         for x in range(32-int(cam_x*.22)%114,540,114):
             if stage==13:
@@ -290,13 +317,21 @@ def draw_biome_background(
             int(bg_top[2] * (1 - 0.45 * blend)),
         )
 
-    for band in range(30):
-        t = band / 29.0
-        r = int(bg_top[0] + (bg_bot[0] - bg_top[0]) * t)
-        g = int(bg_top[1] + (bg_bot[1] - bg_top[1]) * t)
-        b = int(bg_top[2] + (bg_bot[2] - bg_top[2]) * t)
+    sky_key = (bg_top, bg_bot)
+    sky_surf = _SKY_CACHE.get(sky_key)
+    if sky_surf is None:
+        sky_surf = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT))
         bh = VIRTUAL_HEIGHT // 30
-        pygame.draw.rect(canvas, (r, g, b), (0, band * bh, VIRTUAL_WIDTH, bh))
+        for band in range(30):
+            t = band / 29.0
+            r = int(bg_top[0] + (bg_bot[0] - bg_top[0]) * t)
+            g = int(bg_top[1] + (bg_bot[1] - bg_top[1]) * t)
+            b = int(bg_top[2] + (bg_bot[2] - bg_top[2]) * t)
+            pygame.draw.rect(sky_surf, (r, g, b), (0, band * bh, VIRTUAL_WIDTH, bh))
+        if len(_SKY_CACHE) >= 32:
+            _SKY_CACHE.clear()
+        _SKY_CACHE[sky_key] = sky_surf
+    canvas.blit(sky_surf, (0, 0))
 
     if biome == "clouds" and lvl_idx in (11, 12) and (global_time % 5.5) > 5.36:
         flash = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT), pygame.SRCALPHA)
@@ -496,45 +531,61 @@ def draw_level_tiles(
     biome = level.biome
     style = BIOME_STYLES[biome]
 
-    # Dotted guides show where a moving platform will return.
-    for mover in level.moving_platforms:
-        x = round(mover.start_x + mover.w/2 - cam_x)
-        y = round(mover.start_y + mover.h/2 - cam_y)
-        dx, dy = mover.end_x - mover.start_x, mover.end_y - mover.start_y
-        steps = max(1, round(math.hypot(dx, dy)/8))
-        for i in range(steps+1):
-            point = (x + round(dx*i/steps), y + round(dy*i/steps))
-            pygame.draw.circle(canvas, (110, 151, 169), point, 2 if i in (0, steps) else 1)
+    # Cache static tiles (#, -, ^) & moving-platform track dots per stage to eliminate hundreds of draw calls/frame
+    cache_key = (level.index, biome, level.width, level.height, len(level.tiles), len(level.moving_platforms))
+    static_layer = _LEVEL_TILE_CACHE.get(cache_key)
+    if static_layer is None:
+        static_layer = pygame.Surface((level.width, level.height), pygame.SRCALPHA)
+        for mover in level.moving_platforms:
+            mx = round(mover.start_x + mover.w / 2)
+            my = round(mover.start_y + mover.h / 2)
+            dx, dy = mover.end_x - mover.start_x, mover.end_y - mover.start_y
+            steps = max(1, round(math.hypot(dx, dy) / 8))
+            for i in range(steps + 1):
+                point = (mx + round(dx * i / steps), my + round(dy * i / steps))
+                pygame.draw.circle(static_layer, (110, 151, 169), point, 2 if i in (0, steps) else 1)
+        for gx, gy, ch in level.tiles:
+            if ch == "~":
+                continue
+            tx, ty = gx * TILE_SIZE, gy * TILE_SIZE
+            if ch == "#":
+                _draw_solid_tile(static_layer, biome, style, gx, tx, ty, (gx, gy - 1) not in solid_coords)
+            elif ch == "-":
+                t_light, t_mid, t_dark = style["tile_light"], style["tile_mid"], style["tile_dark"]
+                pygame.draw.rect(static_layer, t_dark, (tx, ty, TILE_SIZE, 5))
+                pygame.draw.rect(static_layer, (180, 225, 210) if biome == "sewer" else t_light, (tx, ty, TILE_SIZE, 2))
+                pygame.draw.rect(static_layer, t_mid, (tx + 3, ty + 4, 2, 3))
+                pygame.draw.rect(static_layer, t_mid, (tx + 11, ty + 4, 2, 3))
+                pygame.draw.line(static_layer, t_mid, (tx + 2, ty + 3), (tx + TILE_SIZE - 3, ty + 3), 1)
+            elif ch == "^":
+                tip_col = _SPIKE_TIPS.get(biome, COL_SPIKE_TIP)
+                pygame.draw.rect(static_layer, (26, 26, 40), (tx, ty + TILE_SIZE - 2, TILE_SIZE, 2))
+                for offset in (1, 6, 11):
+                    pts = [(tx + offset, ty + TILE_SIZE), (tx + offset + 2, ty + 7), (tx + offset + 4, ty + TILE_SIZE)]
+                    pygame.draw.polygon(static_layer, COL_SPIKE, pts)
+                    pygame.draw.polygon(static_layer, (26, 28, 42), pts, 1)
+                    pygame.draw.line(static_layer, tip_col, (tx + offset + 2, ty + 7), (tx + offset + 2, ty + 9), 1)
+        if len(_LEVEL_TILE_CACHE) >= 16:
+            _LEVEL_TILE_CACHE.clear()
+        _LEVEL_TILE_CACHE[cache_key] = static_layer
 
+    src_x = int(round(cam_x))
+    src_y = int(round(cam_y))
+    canvas.blit(static_layer, (0, 0), area=(src_x, src_y, VIRTUAL_WIDTH, VIRTUAL_HEIGHT))
+
+    pool_dark, pool_bright = _POOL_COLORS.get(biome, (COL_TOXIC_DARK, COL_TOXIC_BRIGHT))
     for gx, gy, ch in level.tiles:
+        if ch != "~":
+            continue
         sx = int(round(gx * TILE_SIZE - cam_x))
         sy = int(round(gy * TILE_SIZE - cam_y))
         if sx < -TILE_SIZE or sx > VIRTUAL_WIDTH or sy < -TILE_SIZE or sy > VIRTUAL_HEIGHT:
             continue
-        if ch == "#":
-            _draw_solid_tile(canvas, biome, style, gx, sx, sy, (gx, gy - 1) not in solid_coords)
-        elif ch == "-":
-            t_light, t_mid, t_dark = style["tile_light"], style["tile_mid"], style["tile_dark"]
-            pygame.draw.rect(canvas, t_dark, (sx, sy, TILE_SIZE, 5))
-            pygame.draw.rect(canvas, (180, 225, 210) if biome == "sewer" else t_light, (sx, sy, TILE_SIZE, 2))
-            pygame.draw.rect(canvas, t_mid, (sx+3, sy+4, 2, 3))
-            pygame.draw.rect(canvas, t_mid, (sx+11, sy+4, 2, 3))
-            pygame.draw.line(canvas, t_mid, (sx + 2, sy + 3), (sx + TILE_SIZE - 3, sy + 3), 1)
-        elif ch == "^":
-            tip_col = _SPIKE_TIPS.get(biome, COL_SPIKE_TIP)
-            pygame.draw.rect(canvas, (26, 26, 40), (sx, sy + TILE_SIZE - 2, TILE_SIZE, 2))
-            for offset in (1, 6, 11):
-                pts = [(sx + offset, sy + TILE_SIZE), (sx + offset + 2, sy + 7), (sx + offset + 4, sy + TILE_SIZE)]
-                pygame.draw.polygon(canvas, COL_SPIKE, pts)
-                pygame.draw.polygon(canvas, (26, 28, 42), pts, 1)
-                pygame.draw.line(canvas, tip_col, (sx + offset + 2, sy + 7), (sx + offset + 2, sy + 9), 1)
-        elif ch == "~":
-            wave = int(round(math.sin(global_time * 4.5 + gx * 0.9) * 1.5))
-            pool_dark, pool_bright = _POOL_COLORS.get(biome, (COL_TOXIC_DARK, COL_TOXIC_BRIGHT))
-            pygame.draw.rect(canvas, pool_dark, (sx, sy + 5, TILE_SIZE, TILE_SIZE - 5))
-            pygame.draw.rect(canvas, pool_bright, (sx, sy + 5 + wave, TILE_SIZE, 2))
-            bubble_x = (int(global_time * 10) + gx * 5) % (TILE_SIZE - 4) + 2
-            canvas.set_at((sx + bubble_x, sy + 4 + wave), (235, 255, 240))
+        wave = int(round(math.sin(global_time * 4.5 + gx * 0.9) * 1.5))
+        pygame.draw.rect(canvas, pool_dark, (sx, sy + 5, TILE_SIZE, TILE_SIZE - 5))
+        pygame.draw.rect(canvas, pool_bright, (sx, sy + 5 + wave, TILE_SIZE, 2))
+        bubble_x = (int(global_time * 10) + gx * 5) % (TILE_SIZE - 4) + 2
+        canvas.set_at((sx + bubble_x, sy + 4 + wave), (235, 255, 240))
 
     # When the next instruction enters view, retire the previous one.
     for hx, hy, text in reversed(level.hints):

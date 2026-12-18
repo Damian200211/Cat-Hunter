@@ -32,6 +32,9 @@ from cathunter.constants import (
 )
 
 
+_PIXEL_ROW_CACHE: dict[tuple, pygame.Surface] = {}
+
+
 def _blit_pixel_rows(
     canvas: pygame.Surface,
     rows: list[str],
@@ -39,21 +42,26 @@ def _blit_pixel_rows(
     ox: int = 0,
     oy: int = 0,
 ) -> None:
-    """Blit an ASCII pixel-art grid onto `canvas`."""
-    w, h = canvas.get_size()
-    for ry, row in enumerate(rows):
-        py = ry + oy
-        if not (0 <= py < h):
-            continue
-        for rx, ch in enumerate(row):
-            if ch == ".":
-                continue
-            col = palette.get(ch)
-            if col is None:
-                continue
-            px = rx + ox
-            if 0 <= px < w:
-                canvas.set_at((px, py), col)
+    """Blit an ASCII pixel-art grid onto `canvas`, caching compiled surfaces."""
+    if not rows:
+        return
+    key = (tuple(rows), tuple(sorted(palette.items())))
+    surf = _PIXEL_ROW_CACHE.get(key)
+    if surf is None:
+        rw = max(len(r) for r in rows)
+        rh = len(rows)
+        surf = pygame.Surface((rw, rh), pygame.SRCALPHA)
+        for ry, row in enumerate(rows):
+            for rx, ch in enumerate(row):
+                if ch == ".":
+                    continue
+                col = palette.get(ch)
+                if col is not None:
+                    surf.set_at((rx, ry), col)
+        if len(_PIXEL_ROW_CACHE) >= 512:
+            _PIXEL_ROW_CACHE.clear()
+        _PIXEL_ROW_CACHE[key] = surf
+    canvas.blit(surf, (ox, oy))
 
 
 # Expressive cat sprites (28x24 canvas, anchored center x=14, ground feet y=22)
