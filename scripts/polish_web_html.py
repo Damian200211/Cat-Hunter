@@ -269,7 +269,7 @@ LOADER_MARKUP = r"""
 
             let w = vw;
             let h = vh;
-            if (!isMobile || vh > vw || (vw / vh) > 2.6) {
+            if (!isMobile || vh > vw) {
                 const ar = 16 / 9;
                 h = Math.floor(w / ar);
                 if (h > vh) {
@@ -466,6 +466,11 @@ def polish_html(html: str) -> str:
     )
     out = out.replace('<meta name="viewport" content="height=device-height, initial-scale=1.0">\n', "")
     out = out.replace('<meta name="viewport" content="height=device-height, initial-scale=1.0">', "")
+    if "apple-mobile-web-app-status-bar-style" not in out:
+        out = out.replace(
+            '<meta name="apple-mobile-web-app-capable" content="yes"/>',
+            '<meta name="apple-mobile-web-app-capable" content="yes"/>\n    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n    <meta name="apple-mobile-web-app-title" content="CatHunter">',
+        )
 
     if "</style>" in out and "#cathunter-loader" not in out:
         out = out.replace("</style>", f"{LOADER_STYLE}\n    </style>", 1)

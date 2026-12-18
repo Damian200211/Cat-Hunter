@@ -708,6 +708,7 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertIn("orientation.lock", result)
         self.assertIn("orientationchange", result)
         self.assertIn("fitCanvas", result)
+        self.assertNotIn("(vw / vh) > 2.6", result)
         self.assertIn("capture: true", result)
         self.assertIn('id="infobox"', result)
         # Ensure canvas/infobox are queried dynamically inside callbacks (never null before body parses)
