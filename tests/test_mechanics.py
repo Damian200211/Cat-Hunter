@@ -998,6 +998,57 @@ class TestCatHunterMechanics(unittest.TestCase):
                         phase, t = "kick_left", 0
             self.assertTrue(hit_left and reached_exit, f"Level {idx + 1} alternating wall-jump failed")
 
+    def test_halved_rat_tracking_speeds_and_detailed_sprite_renders(self) -> None:
+        from cathunter.sprites import (
+            draw_bounce_balloon,
+            draw_cat_bed,
+            draw_cat_food_bowl,
+            draw_celeste_orb,
+            draw_mutated_rat,
+            draw_tuxedo_cat,
+        )
+
+        solids = [pygame.Rect(0, 100, 400, 16)]
+        projs: list[Projectile] = []
+        player_near = pygame.Rect(160, 86, 12, 14)
+
+        stalker = MutatedRat(80, 90, kind="stalker")
+        stalker.patrol_min_x, stalker.patrol_max_x = 16.0, 320.0
+        stalker.on_ground = True
+        stalker.update(1 / 60, solids, player_near, projs)
+        self.assertAlmostEqual(abs(stalker.vx), stalker.speed * 0.725, places=3)
+
+        hulk = MutatedRat(80, 86, kind="hulk")
+        hulk.patrol_min_x, hulk.patrol_max_x = 16.0, 320.0
+        hulk.on_ground = True
+        hulk.update(1 / 60, solids, player_near, projs)
+        self.assertAlmostEqual(abs(hulk.vx), hulk.speed * 0.875, places=3)
+
+        winged = MutatedRat(80, 50, kind="winged")
+        winged.patrol_min_x, winged.patrol_max_x = 16.0, 320.0
+        winged.update(1 / 60, solids, pygame.Rect(130, 80, 12, 14), projs)
+        self.assertAlmostEqual(abs(winged.vx), winged.speed * 0.675, places=3)
+        self.assertLessEqual(abs(winged.vy), 32.5)
+
+        blink = MutatedRat(80, 89, kind="blink")
+        blink.patrol_min_x, blink.patrol_max_x = 16.0, 320.0
+        blink.on_ground = True
+        blink.facing = 1
+        blink.dash_burst_timer = 0.2
+        blink.update(1 / 60, solids, player_near, projs)
+        self.assertAlmostEqual(abs(blink.vx), 92.5, places=3)
+
+        surf = pygame.Surface((160, 120), pygame.SRCALPHA)
+        draw_cat_bed(surf, 10, 80)
+        for st in ("idle", "run", "jump", "dash", "climb", "sleep"):
+            draw_tuxedo_cat(surf, 20, 40, 1, True, st, 0.25)
+        for kind in RAT_SPECS:
+            w, h, *_ = RAT_SPECS[kind]
+            draw_mutated_rat(surf, 40, 50, w, h, kind, -1, 0.3, telegraph=True)
+        draw_cat_food_bowl(surf, 12, 12, True, 0.4)
+        draw_bounce_balloon(surf, 60, 30, True, 0.4)
+        draw_celeste_orb(surf, 90, 30, 0.0, 0.4)
+
 
 if __name__ == "__main__":
     unittest.main()

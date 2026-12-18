@@ -62,12 +62,12 @@ _CAT_HEAD_OPEN = [
     "........#P#..#P#........",
     "........#p#..#p#........",
     "........#p####p#........",
-    ".......##########.......",
-    ".......#Y#Y##Y#Y#.......",
+    ".......#G######G#.......",
+    ".......#e#e##e#e#.......",
     ".......#Y#Y##Y#Y#.......",
     ".......##y####y##.......",
     "........########........",
-    ".........CCCCCC.........",
+    ".........CCgCCC.........",
 ]
 
 _CAT_HEAD_BLINK = [
@@ -76,34 +76,34 @@ _CAT_HEAD_BLINK = [
     "........#P#..#P#........",
     "........#p#..#p#........",
     "........#p####p#........",
-    ".......##########.......",
+    ".......#G######G#.......",
     ".......##########.......",
     ".......#yy####yy#.......",
     ".......##########.......",
     "........########........",
-    ".........CCCCCC.........",
+    ".........CCgCCC.........",
 ]
 
 _CAT_BODY_IDLE = [
     "........................",
-    "........###WW###........",
-    ".......#####WW##........",
-    "......######WW##........",
+    "........###wW###........",
+    ".......#####wW##........",
+    "......##G###wW##........",
+    ".....##G####wW##........",
     ".....#######WW##........",
-    ".....#######WW##........",
-    "....########WW##........",
-    ".###.#######WW##........",
-    "###W########WW##........",
+    "....###G####WW##........",
+    ".#G#.#######WW##........",
+    "G##W########WW##........",
     ".##..#######W##W........",
 ]
 
 _CAT_BODY_RUN_A = [
     "........................",
-    ".........##WW###........",
-    ".......#####WW###.......",
-    ".....#######WW###.......",
-    "..##########WW##........",
-    "###.########WW##........",
+    ".........##wW###........",
+    ".......####GwW###.......",
+    ".....###G###wW###.......",
+    "..####G#####WW##........",
+    "#G#.########WW##........",
     "....#######.WW##........",
     ".....#####..W###........",
     "....##...##..##.........",
@@ -112,10 +112,10 @@ _CAT_BODY_RUN_A = [
 
 _CAT_BODY_RUN_B = [
     "........................",
-    ".........##WW###........",
-    "......######WW###.......",
-    "...#########WW###.......",
-    ".##.########WW##........",
+    ".........##wW###........",
+    "......####G#wW###.......",
+    "...#####G###wW###.......",
+    ".G#.########WW##........",
     "....########WW##........",
     ".....######.WW##........",
     "......####..W###........",
@@ -125,11 +125,11 @@ _CAT_BODY_RUN_B = [
 
 _CAT_BODY_AIR = [
     "........................",
-    "........###WW###........",
-    "......######WW##........",
-    "....########WW##........",
+    "........###wW###........",
+    "......####G#wW##........",
+    "....###G####WW##........",
     "..##########WW##........",
-    ".##..#######WW##........",
+    ".G#..#######WW##........",
     ".....######..W##........",
     "......####....WW........",
     ".....WW.................",
@@ -140,10 +140,10 @@ _CAT_BODY_LAND = [
     "........................",
     "........................",
     "........................",
-    ".........CCCCCC.........",
-    "......#######WW###......",
-    "...##########WW####.....",
-    ".##.#########WW####.....",
+    ".........CCgCCC.........",
+    "......#####G#wW###......",
+    "...#####G####wW####.....",
+    ".#G.#########WW####.....",
     "#...#########WW####.....",
     ".....#######..WW..WW....",
     ".....WW...WW............",
@@ -151,8 +151,8 @@ _CAT_BODY_LAND = [
 
 _CAT_BODY_DASH_A = [
     "........................",
-    ".....#######WW###.......",
-    "..##########WW####......",
+    ".....####G##wW###.......",
+    "..#####G####wW####......",
     "#W##########WW#####WW...",
     "....########WW###.......",
     "......####....WW........",
@@ -164,8 +164,8 @@ _CAT_BODY_DASH_A = [
 
 _CAT_BODY_DASH_B = [
     "........................",
-    "....########WW####......",
-    ".###########WW#####WW...",
+    "....####G###wW####......",
+    ".#####G#####wW#####WW...",
     "##W#########WW####......",
     "...#########WW###.......",
     ".....#####....WW........",
@@ -233,11 +233,11 @@ _CAT_BODY_SLEEP = [
     "........................",
     "........................",
     "........................",
-    "....###########.........",
-    "..###############.......",
-    ".#################WW....",
+    "....####G###G...........",
+    "..###G######G####.......",
+    ".#G###############WW....",
     "##################WW....",
-    ".################WW.....",
+    ".################wW.....",
 ]
 
 
@@ -267,22 +267,30 @@ def draw_tuxedo_cat(
     if color_override:
         palette = {
             "#": color_override,
+            "G": color_override,
             "W": color_override,
+            "w": color_override,
             "P": color_override,
             "p": color_override,
             "Y": color_override,
             "y": color_override,
+            "e": color_override,
             "C": color_override,
+            "g": color_override,
         }
     else:
         palette = {
             "#": COL_CAT_BLACK,
+            "G": COL_CAT_DARK_GRAY,
             "W": COL_CAT_WHITE,
+            "w": (214, 224, 242),
             "P": COL_CAT_PINK,
             "p": COL_CAT_PINK_LIGHT,
             "Y": COL_CAT_EYE,
             "y": COL_CAT_EYE_SHADE,
+            "e": (255, 246, 175),
             "C": collar_col,
+            "g": COL_GOLD if has_dash else (188, 160, 90),
         }
 
     blinking = state == "sleep" or (state == "idle" and (anim_time % 4.2) > 4.05)
@@ -383,6 +391,49 @@ def draw_tuxedo_cat(
     surface.blit(canvas, (draw_x, draw_y))
 
 
+def _draw_outlined_rect(
+    surface: pygame.Surface,
+    fill: tuple[int, int, int],
+    outline: tuple[int, int, int],
+    rect: tuple[int, int, int, int],
+) -> None:
+    """Draw a crisp 1px dark-outlined pixel-art rectangle."""
+    pygame.draw.rect(surface, fill, rect)
+    pygame.draw.rect(surface, outline, rect, 1)
+
+
+def _draw_crown(
+    surface: pygame.Surface,
+    x: int,
+    y: int,
+    outline: tuple[int, int, int],
+    gem_col: tuple[int, int, int],
+) -> None:
+    """Draw a 3-point golden pixel-art boss crown with central jewel."""
+    pts = [(x, y + 4), (x + 1, y), (x + 3, y + 3), (x + 5, y), (x + 6, y + 4)]
+    pygame.draw.polygon(surface, COL_GOLD, pts)
+    pygame.draw.polygon(surface, outline, pts, 1)
+    pygame.draw.line(surface, (255, 246, 170), (x + 1, y + 3), (x + 5, y + 3), 1)
+    surface.set_at((x + 3, y + 3), gem_col)
+
+
+def _draw_dorsal_spikes(
+    surface: pygame.Surface,
+    xs: tuple[int, ...],
+    base_y: int,
+    height: int,
+    color: tuple[int, int, int],
+    tip_color: tuple[int, int, int],
+    outline: tuple[int, int, int],
+) -> None:
+    """Draw shaded outlined dorsal warning spikes."""
+    for sx in xs:
+        pts = [(sx, base_y), (sx + 2, base_y - height), (sx + 4, base_y)]
+        pygame.draw.polygon(surface, color, pts)
+        pygame.draw.polygon(surface, outline, pts, 1)
+        surface.set_at((sx + 2, base_y - height + 1), tip_color)
+
+
 def draw_mutated_rat(
     surface: pygame.Surface,
     x: float,
@@ -396,184 +447,194 @@ def draw_mutated_rat(
     telegraph: bool = False,
 ) -> None:
     """Draw one of the mutated rat enemy types or the Rat King boss."""
-    canvas = pygame.Surface((w + 10, h + 8), pygame.SRCALPHA)
-    ox, oy = 5, 6
+    canvas = pygame.Surface((w + 12, h + 10), pygame.SRCALPHA)
+    ox, oy = 6, 7
 
+    outline = (255, 255, 255) if hurt_flash else (20, 16, 28)
     fur = (255, 255, 255) if hurt_flash else COL_RAT_FUR
+    fur_hi = (255, 255, 255) if hurt_flash else (136, 124, 156)
     dark = (255, 220, 220) if hurt_flash else COL_RAT_DARK
     mutant = (255, 255, 200) if hurt_flash else COL_RAT_MUTANT
+    mutant_hi = (255, 255, 240) if hurt_flash else (216, 255, 172)
     spine = (255, 255, 255) if hurt_flash else COL_RAT_SPINE
+    spine_hi = (255, 240, 250) if hurt_flash else (255, 165, 214)
     eye = COL_RAT_EYE
 
     bob = int(round(math.sin(anim_time * 12.0)))
+    stride = 1 if int(anim_time * 11.0) % 2 == 0 else -1
     tail_wave = int(round(math.sin(anim_time * 9.0) * 2))
 
     if kind == "rat_king":
         # Massive mutated Rat King boss (w=28, h=22)
-        # Long segmented mutant tail
-        pygame.draw.line(canvas, spine, (ox + 2, oy + h - 6), (0, oy + h - 10 + tail_wave), 3)
-        # Hulking body
-        pygame.draw.rect(canvas, dark, (ox + 2, oy + 4 + bob, w - 4, h - 6))
-        pygame.draw.rect(canvas, fur, (ox + 4, oy + 6 + bob, w - 10, h - 10))
-        # Glowing toxic pustules & jagged dorsal spikes
-        for sx in range(ox + 4, ox + w - 8, 5):
-            pygame.draw.polygon(
-                canvas,
-                spine,
-                [(sx, oy + 4 + bob), (sx + 2, oy - 2 + bob), (sx + 4, oy + 4 + bob)],
-            )
-        pygame.draw.circle(canvas, mutant, (ox + 10, oy + 12 + bob), 3)
-        pygame.draw.circle(canvas, mutant, (ox + 17, oy + 10 + bob), 2)
-        # Snout & ragged ears
-        pygame.draw.rect(canvas, fur, (ox + w - 8, oy + 8 + bob, 9, 8))
-        pygame.draw.ellipse(canvas, spine, (ox + w - 12, oy + 2 + bob, 5, 6))
-        # Crown of twisted bone/metal
-        pygame.draw.polygon(
-            canvas,
-            COL_GOLD,
-            [
-                (ox + w - 11, oy + 4 + bob),
-                (ox + w - 10, oy),
-                (ox + w - 8, oy + 3 + bob),
-                (ox + w - 6, oy),
-                (ox + w - 5, oy + 4 + bob),
-            ],
-        )
-        # Glowing angry eyes & fangs
+        pygame.draw.line(canvas, outline, (ox + 2, oy + h - 6), (1, oy + h - 10 + tail_wave), 4)
+        pygame.draw.line(canvas, spine, (ox + 2, oy + h - 6), (1, oy + h - 10 + tail_wave), 2)
+        canvas.set_at((1, oy + h - 10 + tail_wave), mutant)
+        _draw_outlined_rect(canvas, dark, outline, (ox + 4 + stride, oy + h - 4, 6, 4))
+        _draw_outlined_rect(canvas, dark, outline, (ox + w - 10 - stride, oy + h - 4, 6, 4))
+        # Hulking rounded haunch & arched shoulder silhouette
+        _draw_outlined_rect(canvas, dark, outline, (ox + 1, oy + 5 + bob, w - 4, h - 7))
+        pygame.draw.rect(canvas, dark, (ox + 4, oy + 3 + bob, w - 11, 3))
+        pygame.draw.line(canvas, outline, (ox + 4, oy + 3 + bob), (ox + w - 8, oy + 3 + bob), 1)
+        pygame.draw.rect(canvas, fur, (ox + 3, oy + 5 + bob, w - 9, h - 10))
+        pygame.draw.line(canvas, fur_hi, (ox + 5, oy + 5 + bob), (ox + w - 9, oy + 5 + bob), 1)
+        _draw_dorsal_spikes(canvas, (ox + 4, ox + 9, ox + 14), oy + 4 + bob, 4, spine, spine_hi, outline)
+        # Glowing toxic pustules with highlight
+        pygame.draw.circle(canvas, outline, (ox + 9, oy + 12 + bob), 4)
+        pygame.draw.circle(canvas, mutant, (ox + 9, oy + 12 + bob), 3)
+        canvas.set_at((ox + 8, oy + 11 + bob), mutant_hi)
+        pygame.draw.circle(canvas, outline, (ox + 16, oy + 10 + bob), 3)
+        pygame.draw.circle(canvas, mutant, (ox + 16, oy + 10 + bob), 2)
+        # Snout, notched mutant ear & crown
+        _draw_outlined_rect(canvas, fur, outline, (ox + w - 9, oy + 7 + bob, 10, 9))
+        pygame.draw.ellipse(canvas, outline, (ox + w - 12, oy + 2 + bob, 5, 6))
+        pygame.draw.ellipse(canvas, spine, (ox + w - 11, oy + 3 + bob, 3, 4))
+        _draw_crown(canvas, ox + w - 8, oy + 2 + bob, outline, COL_RAT_EYE)
+        # Glowing angry eye, nose, and twin fangs
         pygame.draw.rect(canvas, eye, (ox + w - 6, oy + 9 + bob, 3, 2))
-        pygame.draw.rect(canvas, (240, 245, 255), (ox + w - 2, oy + 15 + bob, 2, 3))
-        # Claws/feet
-        pygame.draw.rect(canvas, dark, (ox + 4, oy + h - 3, 6, 3))
-        pygame.draw.rect(canvas, dark, (ox + w - 10, oy + h - 3, 6, 3))
+        canvas.set_at((ox + w - 4, oy + 9 + bob), (255, 220, 220))
+        canvas.set_at((ox + w, oy + 10 + bob), COL_RAT_SPINE)
+        pygame.draw.rect(canvas, (245, 248, 255), (ox + w - 3, oy + 14 + bob, 2, 3))
+        pygame.draw.rect(canvas, (245, 248, 255), (ox + w - 6, oy + 14 + bob, 1, 2))
     elif kind == "rat_overlord":
         # Cosmic Rat Overlord (Level 15 Boss, w=30, h=24)
-        pygame.draw.line(canvas, COL_RAT_PLASMA, (ox + 2, oy + h - 6), (0, oy + h - 11 + tail_wave), 3)
-        pygame.draw.rect(canvas, (44, 34, 68), (ox + 2, oy + 4 + bob, w - 4, h - 6))
-        pygame.draw.rect(canvas, (82, 68, 120), (ox + 4, oy + 6 + bob, w - 10, h - 10))
-        for sx in range(ox + 3, ox + w - 9, 5):
-            pygame.draw.polygon(
-                canvas,
-                COL_RAT_PLASMA,
-                [(sx, oy + 4 + bob), (sx + 2, oy - 3 + bob), (sx + 4, oy + 4 + bob)],
-            )
-        # Cracked cosmic glass visor dome around head
-        pygame.draw.circle(canvas, (125, 225, 255), (ox + w - 7, oy + 10 + bob), 7, 1)
-        pygame.draw.rect(canvas, fur, (ox + w - 10, oy + 7 + bob, 9, 8))
-        # Golden space crown
-        pygame.draw.polygon(
-            canvas,
-            COL_GOLD,
-            [
-                (ox + w - 11, oy + 3 + bob),
-                (ox + w - 10, oy - 1),
-                (ox + w - 8, oy + 2 + bob),
-                (ox + w - 6, oy - 1),
-                (ox + w - 5, oy + 3 + bob),
-            ],
-        )
+        pygame.draw.line(canvas, outline, (ox + 2, oy + h - 6), (1, oy + h - 11 + tail_wave), 4)
+        pygame.draw.line(canvas, COL_RAT_PLASMA, (ox + 2, oy + h - 6), (1, oy + h - 11 + tail_wave), 2)
+        _draw_outlined_rect(canvas, (44, 34, 68), outline, (ox + 4 + stride, oy + h - 4, 6, 4))
+        _draw_outlined_rect(canvas, (44, 34, 68), outline, (ox + w - 10 - stride, oy + h - 4, 6, 4))
+        _draw_outlined_rect(canvas, (48, 38, 78), outline, (ox + 1, oy + 5 + bob, w - 4, h - 7))
+        pygame.draw.rect(canvas, (64, 52, 102), (ox + 4, oy + 3 + bob, w - 12, 3))
+        pygame.draw.line(canvas, outline, (ox + 4, oy + 3 + bob), (ox + w - 9, oy + 3 + bob), 1)
+        pygame.draw.rect(canvas, (88, 72, 128), (ox + 3, oy + 5 + bob, w - 9, h - 10))
+        pygame.draw.line(canvas, (148, 128, 204), (ox + 5, oy + 5 + bob), (ox + w - 11, oy + 5 + bob), 1)
+        # Glowing plasma core vents on flank
+        for vx in (ox + 7, ox + 12):
+            pygame.draw.rect(canvas, COL_RAT_PLASMA, (vx, oy + 10 + bob, 3, 5))
+            pygame.draw.rect(canvas, (255, 210, 250), (vx + 1, oy + 11 + bob, 1, 3))
+        _draw_dorsal_spikes(canvas, (ox + 4, ox + 9, ox + 14), oy + 4 + bob, 5, COL_RAT_PLASMA, (255, 215, 250), outline)
+        # Cosmic snout & clean glass dome visor
+        _draw_outlined_rect(canvas, fur, outline, (ox + w - 10, oy + 7 + bob, 9, 8))
+        pygame.draw.circle(canvas, (125, 225, 255), (ox + w - 6, oy + 9 + bob), 6, 1)
+        pygame.draw.arc(canvas, (235, 250, 255), (ox + w - 11, oy + 4 + bob, 9, 9), 1.4, 2.7, 1)
+        _draw_crown(canvas, ox + w - 9, oy + 1 + bob, outline, COL_RAT_ELECTRIC)
         pygame.draw.rect(canvas, COL_RAT_PLASMA, (ox + w - 7, oy + 9 + bob, 4, 2))
-        pygame.draw.rect(canvas, (240, 245, 255), (ox + w - 3, oy + 14 + bob, 2, 3))
-        pygame.draw.rect(canvas, (44, 34, 68), (ox + 4, oy + h - 3, 6, 3))
-        pygame.draw.rect(canvas, (44, 34, 68), (ox + w - 10, oy + h - 3, 6, 3))
+        canvas.set_at((ox + w - 4, oy + 9 + bob), (255, 240, 255))
+        pygame.draw.rect(canvas, (245, 248, 255), (ox + w - 3, oy + 14 + bob, 2, 3))
     elif kind == "astro_rat":
-        # Cosmic Void-Suit Rat (w=16, h=14) - spiked plasma pack + straight plasma bolts!
-        pygame.draw.line(canvas, COL_RAT_PLASMA, (ox + 1, oy + h - 4), (0, oy + h - 7 + tail_wave), 2)
-        pygame.draw.rect(canvas, (190, 200, 225), (ox + 1, oy + 4 + bob, w - 3, h - 5))
-        pygame.draw.rect(canvas, (90, 100, 130), (ox + 2, oy + 6 + bob, w - 5, h - 8))
-        # Plasma dorsal spikes (cannot stomp!)
-        for sx in (ox + 2, ox + 6):
-            pygame.draw.polygon(
-                canvas,
-                COL_RAT_PLASMA,
-                [(sx, oy + 4 + bob), (sx + 2, oy - 2 + bob), (sx + 4, oy + 4 + bob)],
-            )
-        # Bubble helmet
+        # Cosmic Void-Suit Rat (w=16, h=14) - spiked plasma pack + plasma bolts!
+        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 4), (0, oy + h - 7 + tail_wave), 3)
+        pygame.draw.line(canvas, COL_RAT_PLASMA, (ox + 1, oy + h - 4), (0, oy + h - 7 + tail_wave), 1)
+        _draw_outlined_rect(canvas, (62, 70, 96), outline, (ox + 3 + stride // 2, oy + h - 3, 3, 3))
+        _draw_outlined_rect(canvas, (62, 70, 96), outline, (ox + w - 6 - stride // 2, oy + h - 3, 3, 3))
+        _draw_outlined_rect(canvas, (194, 206, 232), outline, (ox + 1, oy + 4 + bob, w - 3, h - 5))
+        pygame.draw.rect(canvas, (98, 110, 144), (ox + 2, oy + 7 + bob, w - 5, h - 9))
+        pygame.draw.rect(canvas, (242, 248, 255), (ox + 3, oy + 5 + bob, w - 7, 2))
+        _draw_dorsal_spikes(canvas, (ox + 2, ox + 6), oy + 4 + bob, 5, COL_RAT_PLASMA, (255, 210, 248), outline)
+        # Bubble helmet with glare highlight
+        _draw_outlined_rect(canvas, fur, outline, (ox + w - 8, oy + 4 + bob, 6, 5))
         pygame.draw.circle(canvas, (120, 225, 255), (ox + w - 5, oy + 6 + bob), 5, 1)
-        pygame.draw.rect(canvas, fur, (ox + w - 7, oy + 4 + bob, 5, 5))
+        canvas.set_at((ox + w - 7, oy + 3 + bob), (245, 252, 255))
         pygame.draw.rect(canvas, COL_RAT_PLASMA, (ox + w - 5, oy + 5 + bob, 2, 2))
-        pygame.draw.rect(canvas, (60, 68, 92), (ox + 3, oy + h - 2, 3, 2))
-        pygame.draw.rect(canvas, (60, 68, 92), (ox + w - 6, oy + h - 2, 3, 2))
     elif kind == "storm_rat":
         # Storm-Cloud Puff Rat (w=16, h=13) - cloud fur + lightning bolts!
-        pygame.draw.line(canvas, COL_RAT_STORM, (ox + 1, oy + h - 4), (0, oy + h - 7 + tail_wave), 2)
-        cloud_col = (255, 255, 255) if hurt_flash else (120, 130, 156)
-        puff_col = (255, 240, 180) if telegraph else (175, 188, 214)
+        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 4), (0, oy + h - 8 + tail_wave), 3)
+        pygame.draw.line(canvas, COL_RAT_STORM, (ox + 1, oy + h - 4), (0, oy + h - 8 + tail_wave), 1)
+        cloud_col = (255, 255, 255) if hurt_flash else (112, 124, 154)
+        puff_col = (255, 244, 188) if telegraph else (178, 192, 220)
+        puff_hi = (255, 252, 225) if telegraph else (222, 232, 250)
+        _draw_outlined_rect(canvas, dark, outline, (ox + 3, oy + h - 3, 3, 3))
+        _draw_outlined_rect(canvas, dark, outline, (ox + w - 6, oy + h - 3, 3, 3))
+        pygame.draw.circle(canvas, outline, (ox + 5, oy + 7 + bob), 6)
+        pygame.draw.circle(canvas, outline, (ox + 10, oy + 6 + bob), 6)
         pygame.draw.circle(canvas, cloud_col, (ox + 5, oy + 7 + bob), 5)
-        pygame.draw.circle(canvas, puff_col, (ox + 9, oy + 6 + bob), 5)
-        pygame.draw.rect(canvas, COL_RAT_STORM, (ox + 5, oy + 1 + bob, 2, 3))
-        pygame.draw.rect(canvas, COL_RAT_STORM, (ox + w - 4, oy + 5 + bob, 2, 2))
-        pygame.draw.rect(canvas, dark, (ox + 3, oy + h - 2, 3, 2))
-        pygame.draw.rect(canvas, dark, (ox + w - 6, oy + h - 2, 3, 2))
+        pygame.draw.circle(canvas, puff_col, (ox + 10, oy + 6 + bob), 5)
+        pygame.draw.circle(canvas, puff_hi, (ox + 9, oy + 4 + bob), 2)
+        # Zigzag electric horn & glowing storm eye
+        pygame.draw.polygon(canvas, outline, [(ox + 5, oy + 3 + bob), (ox + 7, oy - 2 + bob), (ox + 9, oy + 3 + bob)])
+        pygame.draw.rect(canvas, COL_RAT_STORM, (ox + 6, oy + bob, 2, 3))
+        pygame.draw.rect(canvas, COL_RAT_STORM, (ox + w - 4, oy + 5 + bob, 3, 2))
+        canvas.set_at((ox + w - 2, oy + 5 + bob), (255, 255, 230))
     elif kind == "blink":
         # Bio-Static Blink Rat (w=14, h=11) - cyan electric fur + dash lunge!
         elec = (255, 255, 255) if hurt_flash else COL_RAT_ELECTRIC
-        pygame.draw.line(canvas, elec, (ox + 1, oy + h - 3), (0, oy + h - 6 + tail_wave), 2)
-        pygame.draw.rect(canvas, (46, 72, 98), (ox + 1, oy + 2 + bob, w - 3, h - 3))
+        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 3), (0, oy + h - 6 + tail_wave), 3)
+        pygame.draw.line(canvas, elec, (ox + 1, oy + h - 3), (0, oy + h - 6 + tail_wave), 1)
+        _draw_outlined_rect(canvas, dark, outline, (ox + 2 + stride // 2, oy + h - 3, 3, 3))
+        _draw_outlined_rect(canvas, dark, outline, (ox + w - 5 - stride // 2, oy + h - 3, 3, 3))
+        _draw_outlined_rect(canvas, (44, 72, 102), outline, (ox + 1, oy + 2 + bob, w - 3, h - 3))
+        pygame.draw.rect(canvas, (76, 122, 162), (ox + 2, oy + 3 + bob, w - 5, 3))
         pygame.draw.rect(canvas, elec, (ox + 3, oy + 1 + bob, 6, 2))
         if telegraph:
-            pygame.draw.rect(canvas, (255, 255, 255), (ox, oy + bob, w, h), 1)
-        pygame.draw.rect(canvas, (76, 118, 154), (ox + w - 4, oy + 3 + bob, 5, 4))
+            pygame.draw.rect(canvas, (255, 255, 255), (ox, oy + bob, w + 1, h + 1), 1)
+        _draw_outlined_rect(canvas, (76, 122, 162), outline, (ox + w - 5, oy + 3 + bob, 6, 5))
         pygame.draw.rect(canvas, COL_GOLD, (ox + w - 3, oy + 4 + bob, 2, 2))
-        pygame.draw.rect(canvas, dark, (ox + 2, oy + h - 2, 3, 2))
-        pygame.draw.rect(canvas, dark, (ox + w - 5, oy + h - 2, 3, 2))
+        canvas.set_at((ox + w - 2, oy + 4 + bob), (255, 252, 210))
     elif kind == "winged":
         # Mutant Bat-Rat (w=14, h=12) - flying/swooping winged mutant!
         wing_flap = int(round(math.sin(anim_time * 22.0) * 4))
         wing_col = (255, 255, 255) if hurt_flash else COL_RAT_WING
-        pygame.draw.polygon(
-            canvas,
-            wing_col,
-            [(ox + 5, oy + 5), (ox - 3, oy + 1 - wing_flap), (ox + 2, oy + 8)],
-        )
-        pygame.draw.polygon(
-            canvas,
-            wing_col,
-            [(ox + 8, oy + 5), (ox + w + 2, oy + 1 - wing_flap), (ox + w - 2, oy + 8)],
-        )
-        pygame.draw.rect(canvas, fur, (ox + 3, oy + 3, w - 6, h - 4))
-        pygame.draw.rect(canvas, dark, (ox + w - 5, oy + 1, 3, 3))
+        wing_rib = (240, 210, 250) if hurt_flash else (112, 54, 134)
+        l_wing = [(ox + 5, oy + 5), (ox - 4, oy + 1 - wing_flap), (ox + 2, oy + 8)]
+        r_wing = [(ox + 8, oy + 5), (ox + w + 3, oy + 1 - wing_flap), (ox + w - 2, oy + 8)]
+        pygame.draw.polygon(canvas, wing_col, l_wing)
+        pygame.draw.polygon(canvas, outline, l_wing, 1)
+        pygame.draw.line(canvas, wing_rib, (ox + 4, oy + 5), (ox - 1, oy + 3 - wing_flap // 2), 1)
+        pygame.draw.polygon(canvas, wing_col, r_wing)
+        pygame.draw.polygon(canvas, outline, r_wing, 1)
+        pygame.draw.line(canvas, wing_rib, (ox + 9, oy + 5), (ox + w, oy + 3 - wing_flap // 2), 1)
+        _draw_outlined_rect(canvas, fur, outline, (ox + 3, oy + 3, w - 6, h - 4))
+        pygame.draw.line(canvas, fur_hi, (ox + 4, oy + 4), (ox + w - 5, oy + 4), 1)
+        _draw_outlined_rect(canvas, dark, outline, (ox + w - 6, oy, 4, 4))
+        canvas.set_at((ox + w - 4, oy + 1), COL_RAT_SPINE)
         pygame.draw.rect(canvas, COL_GOLD, (ox + w - 5, oy + 5, 2, 2))
+        canvas.set_at((ox + w - 4, oy + 5), (255, 252, 210))
     elif kind == "hulk":
         # Spiked Armored Charger Rat (w=18, h=14) - cannot be stomped!
-        pygame.draw.line(canvas, spine, (ox + 1, oy + h - 4), (0, oy + h - 7 + tail_wave), 2)
-        pygame.draw.rect(canvas, dark, (ox + 1, oy + 3 + bob, w - 2, h - 4))
+        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 4), (0, oy + h - 7 + tail_wave), 3)
+        pygame.draw.line(canvas, spine, (ox + 1, oy + h - 4), (0, oy + h - 7 + tail_wave), 1)
+        _draw_outlined_rect(canvas, dark, outline, (ox + 3 + stride // 2, oy + h - 3, 4, 3))
+        _draw_outlined_rect(canvas, dark, outline, (ox + w - 7 - stride // 2, oy + h - 3, 4, 3))
+        _draw_outlined_rect(canvas, dark, outline, (ox + 1, oy + 3 + bob, w - 2, h - 4))
         pygame.draw.rect(canvas, fur, (ox + 3, oy + 5 + bob, w - 6, h - 7))
-        # Dorsal warning spikes (bright magenta)
-        for sx in (ox + 2, ox + 7, ox + 12):
-            pygame.draw.polygon(
-                canvas,
-                spine,
-                [(sx, oy + 3 + bob), (sx + 2, oy - 3 + bob), (sx + 4, oy + 3 + bob)],
-            )
-        # Snout & glowing eyes
-        pygame.draw.rect(canvas, fur, (ox + w - 5, oy + 6 + bob, 6, 5))
-        pygame.draw.rect(canvas, eye, (ox + w - 4, oy + 7 + bob, 2, 2))
-        pygame.draw.rect(canvas, dark, (ox + 3, oy + h - 2, 4, 2))
-        pygame.draw.rect(canvas, dark, (ox + w - 7, oy + h - 2, 4, 2))
+        pygame.draw.line(canvas, fur_hi, (ox + 4, oy + 5 + bob), (ox + w - 5, oy + 5 + bob), 1)
+        _draw_dorsal_spikes(canvas, (ox + 2, ox + 7, ox + 12), oy + 3 + bob, 6, spine, spine_hi, outline)
+        # Snout, glaring eye & jutting tusk
+        _draw_outlined_rect(canvas, fur, outline, (ox + w - 6, oy + 5 + bob, 7, 6))
+        pygame.draw.rect(canvas, eye, (ox + w - 4, oy + 6 + bob, 3, 2))
+        canvas.set_at((ox + w - 3, oy + 6 + bob), (255, 220, 220))
+        pygame.draw.rect(canvas, (245, 248, 255), (ox + w - 1, oy + 8 + bob, 1, 2))
     elif kind == "spitter":
         # Acid Spitter Rat (w=14, h=12)
-        pygame.draw.line(canvas, mutant, (ox + 1, oy + h - 4), (0, oy + h - 6 + tail_wave), 2)
-        pygame.draw.rect(canvas, dark, (ox + 1, oy + 2 + bob, w - 2, h - 3))
-        # Swollen glowing green acid sac on back
+        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 4), (0, oy + h - 6 + tail_wave), 3)
+        pygame.draw.line(canvas, mutant, (ox + 1, oy + h - 4), (0, oy + h - 6 + tail_wave), 1)
+        _draw_outlined_rect(canvas, dark, outline, (ox + 2 + stride // 2, oy + h - 3, 3, 3))
+        _draw_outlined_rect(canvas, dark, outline, (ox + w - 5 - stride // 2, oy + h - 3, 3, 3))
+        _draw_outlined_rect(canvas, dark, outline, (ox + 1, oy + 2 + bob, w - 2, h - 3))
+        # Swollen glowing green acid sac on back with outline + highlight bubble
         sac_r = 4 if telegraph else 3
+        pygame.draw.circle(canvas, outline, (ox + 6, oy + 4 + bob), sac_r + 1)
         pygame.draw.circle(canvas, mutant, (ox + 6, oy + 4 + bob), sac_r)
-        pygame.draw.rect(canvas, fur, (ox + w - 5, oy + 4 + bob, 6, 5))
+        canvas.set_at((ox + 5, oy + 3 + bob), mutant_hi)
+        _draw_outlined_rect(canvas, fur, outline, (ox + w - 6, oy + 4 + bob, 7, 5))
         pygame.draw.rect(canvas, mutant, (ox + w - 3, oy + 5 + bob, 2, 2))
-        pygame.draw.rect(canvas, dark, (ox + 2, oy + h - 2, 3, 2))
-        pygame.draw.rect(canvas, dark, (ox + w - 5, oy + h - 2, 3, 2))
+        canvas.set_at((ox + w, oy + 7 + bob), mutant_hi)
     else:
         # Sewer Stalker Rat (w=14, h=10)
-        pygame.draw.line(canvas, (185, 110, 145), (ox + 1, oy + h - 3), (0, oy + h - 5 + tail_wave), 1)
-        pygame.draw.rect(canvas, fur, (ox + 1, oy + 2 + bob, w - 3, h - 3))
+        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 3), (0, oy + h - 5 + tail_wave), 3)
+        pygame.draw.line(canvas, (195, 118, 152), (ox + 1, oy + h - 3), (0, oy + h - 5 + tail_wave), 1)
+        _draw_outlined_rect(canvas, dark, outline, (ox + 2 + stride // 2, oy + h - 3, 3, 3))
+        _draw_outlined_rect(canvas, dark, outline, (ox + w - 5 - stride // 2, oy + h - 3, 3, 3))
+        _draw_outlined_rect(canvas, fur, outline, (ox + 1, oy + 2 + bob, w - 3, h - 3))
+        pygame.draw.line(canvas, fur_hi, (ox + 3, oy + 3 + bob), (ox + w - 4, oy + 3 + bob), 1)
         pygame.draw.rect(canvas, dark, (ox + 3, oy + 1 + bob, 5, 2))
-        # Mutant green patch
-        pygame.draw.rect(canvas, mutant, (ox + 4, oy + 3 + bob, 3, 2))
-        # Pointed snout + ear + red eye
-        pygame.draw.rect(canvas, fur, (ox + w - 4, oy + 3 + bob, 5, 4))
-        pygame.draw.rect(canvas, dark, (ox + w - 6, oy + 0 + bob, 3, 3))
+        # Mutant green patch + highlight
+        pygame.draw.rect(canvas, mutant, (ox + 4, oy + 4 + bob, 3, 2))
+        canvas.set_at((ox + 5, oy + 4 + bob), mutant_hi)
+        # Pointed snout + notched ear + red eye + pink nose
+        _draw_outlined_rect(canvas, fur, outline, (ox + w - 5, oy + 3 + bob, 6, 4))
+        _draw_outlined_rect(canvas, dark, outline, (ox + w - 6, oy + bob, 3, 3))
+        canvas.set_at((ox + w - 5, oy + 1 + bob), (225, 125, 155))
         pygame.draw.rect(canvas, eye, (ox + w - 3, oy + 4 + bob, 2, 2))
-        pygame.draw.rect(canvas, dark, (ox + 2, oy + h - 2, 3, 2))
-        pygame.draw.rect(canvas, dark, (ox + w - 5, oy + h - 2, 3, 2))
+        canvas.set_at((ox + w, oy + 4 + bob), (235, 120, 145))
 
     if facing < 0:
         canvas = pygame.transform.flip(canvas, True, False)
@@ -592,57 +653,71 @@ def draw_cat_food_bowl(
     sx = int(round(x))
     sy = int(round(y))
 
-    # Kibble mound inside the bowl
+    # Subtle ground shadow under dish
+    pygame.draw.line(surface, (18, 22, 34), (sx + 1, sy + 15), (sx + 14, sy + 15), 1)
+
+    # Kibble mound inside the bowl with chunky shaded nuggets
     if active:
-        kibble_dark = (146, 86, 42)
-        kibble_light = (206, 138, 66)
-        salmon_bit = (255, 132, 148)
-        pygame.draw.ellipse(surface, kibble_dark, (sx + 2, sy + 5, 12, 6))
-        pygame.draw.rect(surface, kibble_light, (sx + 4, sy + 5, 3, 2))
-        pygame.draw.rect(surface, kibble_light, (sx + 8, sy + 4, 3, 2))
-        pygame.draw.rect(surface, salmon_bit, (sx + 6, sy + 6, 2, 2))
-        pygame.draw.rect(surface, salmon_bit, (sx + 10, sy + 6, 2, 1))
-        # Floating glowing heart/sparkle above full food bowl
+        kibble_dark = (128, 72, 34)
+        kibble_mid = (176, 108, 48)
+        kibble_light = (224, 156, 78)
+        salmon_bit = (255, 134, 152)
+        pygame.draw.ellipse(surface, kibble_dark, (sx + 2, sy + 4, 12, 7))
+        pygame.draw.rect(surface, kibble_mid, (sx + 3, sy + 5, 10, 4))
+        for kx, ky in ((sx + 3, sy + 5), (sx + 6, sy + 4), (sx + 9, sy + 5), (sx + 11, sy + 6)):
+            pygame.draw.rect(surface, kibble_light, (kx, ky, 2, 2))
+        pygame.draw.rect(surface, salmon_bit, (sx + 5, sy + 6, 2, 2))
+        pygame.draw.rect(surface, salmon_bit, (sx + 9, sy + 6, 2, 1))
+        # Floating 4-point pixel sparkle above active bowl
         bob = int(round(math.sin(anim_time * 5.0) * 1.5))
-        pygame.draw.rect(surface, (72, 235, 255), (sx + 7, sy - 2 + bob, 2, 2))
-        surface.set_at((sx + 6, sy - 1 + bob), (220, 255, 255))
-        surface.set_at((sx + 9, sy - 1 + bob), (220, 255, 255))
+        pygame.draw.rect(surface, (72, 235, 255), (sx + 7, sy - 3 + bob, 2, 4))
+        pygame.draw.rect(surface, (72, 235, 255), (sx + 6, sy - 2 + bob, 4, 2))
+        pygame.draw.rect(surface, (235, 255, 255), (sx + 7, sy - 2 + bob, 2, 2))
     else:
-        # Subtle dry kibble crumbs waiting to be activated
-        pygame.draw.ellipse(surface, (72, 54, 42), (sx + 3, sy + 7, 10, 3))
+        pygame.draw.ellipse(surface, (62, 48, 38), (sx + 3, sy + 6, 10, 4))
+        surface.set_at((sx + 5, sy + 7), (102, 78, 56))
+        surface.set_at((sx + 9, sy + 7), (102, 78, 56))
 
-    # Bowl body (trapezoid ceramic dish sitting on the floor at sy + 15)
-    bowl_col = (224, 72, 92) if active else (96, 104, 126)
-    bowl_rim = (250, 148, 162) if active else (142, 152, 178)
-    bowl_shade = (156, 40, 58) if active else (62, 68, 86)
+    # Trapezoid ceramic dish with dark pixel outline, highlight rim, and specular sheen
+    bowl_outline = (26, 22, 36)
+    bowl_col = (224, 62, 86) if active else (92, 100, 122)
+    bowl_rim = (255, 166, 178) if active else (146, 156, 182)
+    bowl_shade = (146, 32, 50) if active else (58, 64, 82)
+    bowl_shine = (248, 118, 136) if active else (122, 132, 158)
 
-    pygame.draw.polygon(
-        surface,
-        bowl_col,
-        [(sx + 2, sy + 8), (sx + 14, sy + 8), (sx + 15, sy + 15), (sx + 1, sy + 15)],
-    )
+    pts = [(sx + 2, sy + 8), (sx + 14, sy + 8), (sx + 15, sy + 15), (sx + 1, sy + 15)]
+    pygame.draw.polygon(surface, bowl_col, pts)
+    pygame.draw.polygon(surface, bowl_outline, pts, 1)
     pygame.draw.line(surface, bowl_rim, (sx + 2, sy + 8), (sx + 13, sy + 8), 1)
-    pygame.draw.line(surface, bowl_shade, (sx + 1, sy + 15), (sx + 14, sy + 15), 1)
-    # Tiny white fish/paw emblem on front of bowl
-    emblem = (255, 245, 235) if active else (175, 182, 200)
-    pygame.draw.rect(surface, emblem, (sx + 6, sy + 11, 4, 2))
+    pygame.draw.line(surface, bowl_shine, (sx + 3, sy + 9), (sx + 3, sy + 13), 1)
+    pygame.draw.line(surface, bowl_shade, (sx + 2, sy + 14), (sx + 14, sy + 14), 1)
+    # Crisp little fish emblem on the front
+    emblem = (255, 248, 240) if active else (172, 180, 200)
+    pygame.draw.rect(surface, emblem, (sx + 7, sy + 11, 4, 2))
     surface.set_at((sx + 5, sy + 11), emblem)
     surface.set_at((sx + 5, sy + 12), emblem)
+    surface.set_at((sx + 6, sy + 11), emblem)
 
 
 def draw_cat_bed(surface: pygame.Surface, x: float, y: float) -> None:
     """Draw a cozy plush pixel-art cat bed (`x, y` is top-left of 28x11 bed)."""
     sx = int(round(x))
     sy = int(round(y))
-    # Outer plush rim
-    pygame.draw.ellipse(surface, (158, 46, 72), (sx, sy + 2, 28, 9))
-    pygame.draw.ellipse(surface, (214, 72, 102), (sx + 1, sy + 1, 26, 8))
-    # Soft inner cushion
-    pygame.draw.ellipse(surface, (242, 224, 186), (sx + 4, sy + 3, 20, 5))
-    pygame.draw.ellipse(surface, (255, 244, 218), (sx + 6, sy + 4, 16, 3))
-    # Front dip & tiny paw stitching
-    pygame.draw.rect(surface, (186, 56, 84), (sx + 9, sy + 7, 10, 3))
-    pygame.draw.rect(surface, (248, 232, 212), (sx + 13, sy + 8, 2, 2))
+    # Dark outer rim + plush bolster + quilted folds
+    pygame.draw.ellipse(surface, (96, 26, 44), (sx - 1, sy + 1, 30, 10))
+    pygame.draw.ellipse(surface, (164, 44, 72), (sx, sy + 2, 28, 8))
+    pygame.draw.ellipse(surface, (224, 76, 108), (sx + 1, sy + 1, 26, 7))
+    # Rim stitch highlights
+    for qx in (sx + 4, sx + 9, sx + 18, sx + 23):
+        surface.set_at((qx, sy + 2), (248, 138, 160))
+    # Soft cream inner cushion with warm rim shadow
+    pygame.draw.ellipse(surface, (206, 180, 142), (sx + 4, sy + 3, 20, 5))
+    pygame.draw.ellipse(surface, (244, 226, 188), (sx + 5, sy + 3, 18, 4))
+    pygame.draw.ellipse(surface, (255, 248, 226), (sx + 7, sy + 4, 14, 2))
+    # Front dip & tiny golden paw/heart emblem
+    pygame.draw.rect(surface, (182, 52, 82), (sx + 9, sy + 7, 10, 3))
+    pygame.draw.line(surface, (244, 118, 142), (sx + 10, sy + 7), (sx + 17, sy + 7), 1)
+    pygame.draw.rect(surface, (255, 236, 182), (sx + 13, sy + 8, 2, 2))
 
 
 def draw_bounce_balloon(
@@ -656,19 +731,24 @@ def draw_bounce_balloon(
     sx = int(round(cx))
     sy = int(round(cy + math.sin(anim_time * 3.8) * 2.5))
     if not active:
-        pygame.draw.circle(surface, (95, 105, 130), (sx, sy), 6, 1)
+        pygame.draw.circle(surface, (78, 88, 114), (sx, sy), 6, 1)
+        surface.set_at((sx - 2, sy - 2), (125, 138, 168))
         return
 
-    # Curly string below balloon
+    # Curly two-tone twine string below balloon
     sway = int(round(math.sin(anim_time * 5.0) * 1.5))
-    pygame.draw.line(surface, (220, 225, 240), (sx, sy + 8), (sx + sway, sy + 14), 1)
-    # Balloon knot
-    pygame.draw.polygon(surface, (225, 68, 92), [(sx - 2, sy + 8), (sx + 2, sy + 8), (sx, sy + 6)])
-    # Main colorful balloon oval + gold stripe + glossy highlight
-    pygame.draw.ellipse(surface, (235, 68, 96), (sx - 7, sy - 8, 14, 15))
-    pygame.draw.rect(surface, COL_GOLD, (sx - 6, sy - 2, 12, 3))
-    pygame.draw.ellipse(surface, (255, 140, 160), (sx - 5, sy - 6, 4, 5))
-    pygame.draw.rect(surface, (255, 248, 250), (sx - 4, sy - 5, 2, 2))
+    pygame.draw.line(surface, (150, 162, 188), (sx, sy + 8), (sx + sway, sy + 14), 1)
+    surface.set_at((sx + sway // 2, sy + 11), (235, 242, 255))
+    # Balloon knot + outline
+    pygame.draw.polygon(surface, (152, 32, 52), [(sx - 2, sy + 9), (sx + 2, sy + 9), (sx, sy + 6)])
+    # Main colorful balloon oval with dark outline, right shade, gold band & glossy reflection
+    pygame.draw.ellipse(surface, (124, 24, 44), (sx - 8, sy - 9, 16, 17))
+    pygame.draw.ellipse(surface, (236, 64, 94), (sx - 7, sy - 8, 14, 15))
+    pygame.draw.ellipse(surface, (186, 38, 66), (sx + 1, sy - 6, 5, 11))
+    pygame.draw.rect(surface, (255, 204, 54), (sx - 7, sy - 2, 14, 3))
+    pygame.draw.rect(surface, (255, 242, 135), (sx - 5, sy - 2, 5, 2))
+    pygame.draw.ellipse(surface, (255, 148, 168), (sx - 5, sy - 6, 4, 5))
+    pygame.draw.rect(surface, (255, 250, 252), (sx - 4, sy - 6, 2, 2))
 
 
 def draw_celeste_orb(
@@ -681,21 +761,28 @@ def draw_celeste_orb(
     """Draw a Celeste-style glowing bounce orb / bumper."""
     sx = int(round(cx))
     sy = int(round(cy + math.sin(anim_time * 4.2) * 1.8))
-    pulse = int(round(math.sin(anim_time * 7.5) * 1.5))
+    pulse = int(round(math.sin(anim_time * 7.5) * 1.2))
     cooling = cooldown > 0.0
 
-    ring_col = (140, 160, 190) if cooling else (72, 235, 255)
-    core_col = (100, 115, 150) if cooling else (235, 76, 178)
+    outline_col = (24, 28, 46)
+    ring_col = (128, 148, 182) if cooling else (72, 235, 255)
+    core_outer = (78, 92, 126) if cooling else (206, 48, 152)
+    core_col = (108, 124, 160) if cooling else (248, 102, 198)
     r = 7 if cooling else 8 + max(0, pulse)
 
-    # Outer bumper spikes (8-point Celeste bumper silhouette)
+    # Outer rotating bumper teeth with crisp dark outline
     for k in range(8):
         ang = anim_time * 1.8 + k * (math.pi / 4.0)
         px = sx + int(round(math.cos(ang) * (r + 2)))
         py = sy + int(round(math.sin(ang) * (r + 2)))
+        pygame.draw.circle(surface, outline_col, (px, py), 2)
         pygame.draw.circle(surface, ring_col, (px, py), 1)
 
+    pygame.draw.circle(surface, outline_col, (sx, sy), r + 1, 2)
     pygame.draw.circle(surface, ring_col, (sx, sy), r, 2)
-    pygame.draw.circle(surface, core_col, (sx, sy), 5)
+    pygame.draw.circle(surface, core_outer, (sx, sy), 5)
+    pygame.draw.circle(surface, core_col, (sx, sy), 4)
     if not cooling:
-        pygame.draw.circle(surface, (245, 250, 255), (sx - 2, sy - 2), 2)
+        pygame.draw.line(surface, (255, 245, 255), (sx - 2, sy), (sx + 2, sy), 1)
+        pygame.draw.line(surface, (255, 245, 255), (sx, sy - 2), (sx, sy + 2), 1)
+        pygame.draw.circle(surface, (255, 255, 255), (sx - 2, sy - 2), 1)

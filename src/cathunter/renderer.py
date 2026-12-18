@@ -11,6 +11,7 @@ from cathunter.constants import (
     COL_DASH_READY,
     COL_GOLD,
     COL_MOON,
+    COL_RAT_ELECTRIC,
     COL_RAT_PLASMA,
     COL_RAT_SPINE,
     COL_SPIKE,
@@ -287,34 +288,50 @@ def _draw_solid_tile(
     t_dark, t_mid, t_light = style["tile_dark"], style["tile_mid"], style["tile_light"]
     if biome == "clouds":
         pygame.draw.rect(canvas, t_dark, (sx, sy + 2, TILE_SIZE, TILE_SIZE - 2))
-        pygame.draw.rect(canvas, t_mid, (sx, sy + 1, TILE_SIZE, TILE_SIZE - 4))
+        pygame.draw.rect(canvas, t_mid, (sx + 1, sy + 1, TILE_SIZE - 2, TILE_SIZE - 4))
+        pygame.draw.line(canvas, (152, 178, 224), (sx, sy + TILE_SIZE - 1), (sx + TILE_SIZE - 1, sy + TILE_SIZE - 1), 1)
         if top_open:
             pygame.draw.circle(canvas, t_light, (sx + 4, sy + 3), 5)
             pygame.draw.circle(canvas, t_light, (sx + 11, sy + 2), 5)
             pygame.draw.rect(canvas, t_light, (sx, sy + 2, TILE_SIZE, 5))
+            pygame.draw.line(canvas, (255, 255, 255), (sx + 2, sy + 1), (sx + 6, sy + 1), 1)
+            pygame.draw.line(canvas, (255, 255, 255), (sx + 9, sy), (sx + 13, sy), 1)
     elif biome == "tower":
         pygame.draw.rect(canvas, t_dark, (sx, sy, TILE_SIZE, TILE_SIZE))
         pygame.draw.rect(canvas, (64, 68, 90), (sx + 1, sy + 2, TILE_SIZE - 2, TILE_SIZE - 4))
         pygame.draw.line(canvas, t_mid, (sx + 1, sy + 2), (sx + TILE_SIZE - 2, sy + TILE_SIZE - 3), 1)
         pygame.draw.line(canvas, t_mid, (sx + TILE_SIZE - 2, sy + 2), (sx + 1, sy + TILE_SIZE - 3), 1)
+        for rx, ry in ((sx + 2, sy + 3), (sx + TILE_SIZE - 3, sy + 3), (sx + 2, sy + TILE_SIZE - 4), (sx + TILE_SIZE - 3, sy + TILE_SIZE - 4)):
+            canvas.set_at((rx, ry), t_light)
         if top_open:
             pygame.draw.rect(canvas, t_light, (sx, sy, TILE_SIZE, 3))
+            pygame.draw.line(canvas, (225, 232, 252), (sx + 1, sy), (sx + TILE_SIZE - 2, sy), 1)
     elif biome == "space":
         pygame.draw.rect(canvas, t_dark, (sx, sy, TILE_SIZE, TILE_SIZE))
         pygame.draw.rect(canvas, t_mid, (sx + 1, sy + 1, TILE_SIZE - 2, TILE_SIZE - 2))
         pygame.draw.rect(canvas, (56, 62, 92), (sx + 3, sy + 4, TILE_SIZE - 6, TILE_SIZE - 8))
+        canvas.set_at((sx + 2, sy + 2), t_light)
+        canvas.set_at((sx + TILE_SIZE - 3, sy + 2), t_light)
+        canvas.set_at((sx + 4, sy + 5), COL_RAT_ELECTRIC if gx % 2 == 0 else t_light)
         if top_open:
-            pygame.draw.line(canvas, COL_DASH_READY, (sx + 1, sy + 1), (sx + TILE_SIZE - 2, sy + 1), 2)
+            pygame.draw.line(canvas, COL_DASH_READY, (sx, sy + 1), (sx + TILE_SIZE - 1, sy + 1), 2)
+            pygame.draw.line(canvas, (215, 252, 255), (sx + 2, sy), (sx + TILE_SIZE - 3, sy), 1)
     else:
         pygame.draw.rect(canvas, t_dark, (sx, sy, TILE_SIZE, TILE_SIZE))
         pygame.draw.rect(canvas, t_mid, (sx + 1, sy + 1, TILE_SIZE - 2, TILE_SIZE - 3))
         pygame.draw.line(canvas, t_dark, (sx, sy + 8), (sx + TILE_SIZE, sy + 8))
         pygame.draw.line(canvas, t_dark, (sx + 8, sy), (sx + 8, sy + 8))
+        pygame.draw.line(canvas, t_dark, (sx + 3, sy + 8), (sx + 3, sy + TILE_SIZE - 1))
+        pygame.draw.line(canvas, t_light, (sx + 1, sy + 2), (sx + 6, sy + 2), 1)
+        pygame.draw.line(canvas, t_light, (sx + 9, sy + 2), (sx + TILE_SIZE - 2, sy + 2), 1)
         if top_open:
             cap_col = (68, 178, 108) if biome == "sewer" else t_light
             pygame.draw.rect(canvas, cap_col, (sx, sy, TILE_SIZE, 3))
-            if biome == "sewer" and (gx % 2 == 0):
-                pygame.draw.rect(canvas, (68, 178, 108), (sx + 4, sy + 3, 2, 2))
+            if biome == "sewer":
+                pygame.draw.line(canvas, (124, 224, 152), (sx + 1, sy), (sx + TILE_SIZE - 2, sy), 1)
+                if gx % 2 == 0:
+                    pygame.draw.rect(canvas, (68, 178, 108), (sx + 4, sy + 3, 2, 2))
+                    canvas.set_at((sx + 11, sy + 3), (44, 134, 78))
 
 
 def draw_level_tiles(
@@ -341,18 +358,19 @@ def draw_level_tiles(
             _draw_solid_tile(canvas, biome, style, gx, sx, sy, (gx, gy - 1) not in solid_coords)
         elif ch == "^":
             tip_col = _SPIKE_TIPS.get(biome, COL_SPIKE_TIP)
+            pygame.draw.rect(canvas, (26, 26, 40), (sx, sy + TILE_SIZE - 2, TILE_SIZE, 2))
             for offset in (1, 6, 11):
-                pygame.draw.polygon(
-                    canvas,
-                    COL_SPIKE,
-                    [(sx + offset, sy + TILE_SIZE), (sx + offset + 2, sy + 7), (sx + offset + 4, sy + TILE_SIZE)],
-                )
-                canvas.set_at((sx + offset + 2, sy + 7), tip_col)
+                pts = [(sx + offset, sy + TILE_SIZE), (sx + offset + 2, sy + 7), (sx + offset + 4, sy + TILE_SIZE)]
+                pygame.draw.polygon(canvas, COL_SPIKE, pts)
+                pygame.draw.polygon(canvas, (26, 28, 42), pts, 1)
+                pygame.draw.line(canvas, tip_col, (sx + offset + 2, sy + 7), (sx + offset + 2, sy + 9), 1)
         elif ch == "~":
             wave = int(round(math.sin(global_time * 4.5 + gx * 0.9) * 1.5))
             pool_dark, pool_bright = _POOL_COLORS.get(biome, (COL_TOXIC_DARK, COL_TOXIC_BRIGHT))
             pygame.draw.rect(canvas, pool_dark, (sx, sy + 5, TILE_SIZE, TILE_SIZE - 5))
             pygame.draw.rect(canvas, pool_bright, (sx, sy + 5 + wave, TILE_SIZE, 2))
+            bubble_x = (int(global_time * 10) + gx * 5) % (TILE_SIZE - 4) + 2
+            canvas.set_at((sx + bubble_x, sy + 4 + wave), (235, 255, 240))
 
     for hx, hy, text in level.hints:
         sx = int(round(hx - cam_x))
@@ -378,12 +396,23 @@ def draw_level_tiles(
             r.alive and r.kind in ("rat_king", "rat_overlord") for r in level.rats
         )
         if boss_locked:
-            pygame.draw.ellipse(canvas, (130, 45, 70), (ex - 7, ey - 10, 14, 20), 2)
-            pygame.draw.line(canvas, (235, 75, 100), (ex - 5, ey - 6), (ex + 5, ey + 6), 2)
+            pygame.draw.ellipse(canvas, (30, 14, 24), (ex - 9, ey - 12, 18, 24))
+            pygame.draw.ellipse(canvas, (150, 48, 76), (ex - 8, ey - 11, 16, 22), 2)
+            pygame.draw.line(canvas, (245, 82, 108), (ex - 6, ey - 7), (ex + 6, ey + 7), 2)
+            pygame.draw.line(canvas, (245, 82, 108), (ex + 6, ey - 7), (ex - 6, ey + 7), 2)
+            pygame.draw.rect(canvas, COL_GOLD, (ex - 3, ey - 2, 6, 5))
+            pygame.draw.rect(canvas, (28, 16, 24), (ex - 1, ey, 2, 2))
         else:
             pulse = int(math.sin(global_time * 6.0) * 2)
-            pygame.draw.ellipse(canvas, (55, 225, 195), (ex - 7 - pulse // 2, ey - 10, 14 + pulse, 20))
-            pygame.draw.ellipse(canvas, (220, 255, 250), (ex - 4, ey - 6, 8, 12))
+            pygame.draw.ellipse(canvas, (18, 32, 48), (ex - 9 - pulse // 2, ey - 12, 18 + pulse, 24))
+            pygame.draw.ellipse(canvas, (55, 225, 195), (ex - 8 - pulse // 2, ey - 11, 16 + pulse, 22))
+            pygame.draw.ellipse(canvas, (132, 190, 255), (ex - 6, ey - 8, 12, 16))
+            pygame.draw.ellipse(canvas, (230, 255, 252), (ex - 4, ey - 5, 8, 10))
+            for k in range(4):
+                ang = global_time * 3.2 + k * (math.pi / 2.0)
+                ox_p = ex + int(round(math.cos(ang) * 9))
+                oy_p = ey + int(round(math.sin(ang) * 11))
+                canvas.set_at((ox_p, oy_p), (235, 255, 255))
 
 
 def draw_title_ledge(canvas: pygame.Surface, biome: str, ledge_x: int, ledge_y: int, ledge_w: int) -> None:

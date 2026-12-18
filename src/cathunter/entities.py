@@ -169,11 +169,21 @@ class DashCrystal:
         sx = int(round(self.x - cam_x))
         sy = int(round(self.y - cam_y + math.sin(self.bob_phase) * 2.0))
         if not self.active:
-            pygame.draw.circle(surface, (65, 85, 100), (sx, sy), 4, 1)
+            pygame.draw.polygon(
+                surface,
+                (65, 85, 100),
+                [(sx, sy - 5), (sx + 4, sy), (sx, sy + 5), (sx - 4, sy)],
+                1,
+            )
             return
-        pts = [(sx, sy - 6), (sx + 5, sy), (sx, sy + 6), (sx - 5, sy)]
-        pygame.draw.polygon(surface, (42, 215, 175), pts)
-        pygame.draw.polygon(surface, (180, 255, 240), [(sx, sy - 4), (sx + 3, sy), (sx, sy + 4), (sx - 3, sy)])
+        outer = [(sx, sy - 7), (sx + 6, sy), (sx, sy + 7), (sx - 6, sy)]
+        mid = [(sx, sy - 5), (sx + 4, sy), (sx, sy + 5), (sx - 4, sy)]
+        inner = [(sx, sy - 3), (sx + 2, sy), (sx, sy + 3), (sx - 2, sy)]
+        pygame.draw.polygon(surface, (20, 48, 52), outer)
+        pygame.draw.polygon(surface, (42, 215, 175), mid)
+        pygame.draw.polygon(surface, (165, 255, 236), inner)
+        surface.set_at((sx - 1, sy - 2), (245, 255, 255))
+        surface.set_at((sx, sy - 1), (245, 255, 255))
 
 
 @dataclass
@@ -253,11 +263,18 @@ class Collectible:
             return
         sx = int(round(self.x - cam_x))
         sy = int(round(self.y - cam_y))
-        # Golden fish silhouette
-        pygame.draw.ellipse(surface, COL_GOLD, (sx - 5, sy - 3, 9, 6))
-        pygame.draw.polygon(surface, (255, 170, 40), [(sx - 4, sy), (sx - 8, sy - 3), (sx - 8, sy + 3)])
-        pygame.draw.rect(surface, (255, 250, 220), (sx - 2, sy - 2, 3, 1))
-        surface.set_at((sx + 2, sy - 1), (30, 20, 10))
+        # Crisp dark-outlined golden fish treat with dorsal fin & scale gleam
+        outline = (42, 24, 14)
+        tail_pts = [(sx - 4, sy), (sx - 8, sy - 3), (sx - 8, sy + 3)]
+        pygame.draw.polygon(surface, (235, 138, 32), tail_pts)
+        pygame.draw.polygon(surface, outline, tail_pts, 1)
+        pygame.draw.polygon(surface, (235, 152, 42), [(sx - 1, sy - 3), (sx + 1, sy - 5), (sx + 2, sy - 2)])
+        pygame.draw.ellipse(surface, outline, (sx - 6, sy - 4, 11, 8))
+        pygame.draw.ellipse(surface, (235, 152, 40), (sx - 5, sy - 3, 9, 6))
+        pygame.draw.ellipse(surface, COL_GOLD, (sx - 4, sy - 3, 8, 5))
+        pygame.draw.rect(surface, (255, 250, 215), (sx - 2, sy - 2, 4, 1))
+        surface.set_at((sx + 2, sy - 1), (24, 16, 12))
+        surface.set_at((sx + 3, sy - 1), (255, 245, 210))
 
 
 @dataclass
@@ -304,19 +321,25 @@ class CrumbleBlock:
         shaking = self.state == "shaking"
         if biome == "clouds":
             col = (255, 225, 165) if shaking else (216, 232, 250)
-            border = (145, 175, 215)
-            crack = (120, 148, 192)
+            hi = (255, 246, 218) if shaking else (240, 248, 255)
+            border = (128, 158, 202)
+            crack = (102, 130, 176)
         elif biome == "space":
             col = (225, 115, 210) if shaking else (98, 92, 142)
+            hi = (248, 168, 236) if shaking else (138, 132, 188)
             border = (165, 175, 225)
-            crack = (52, 48, 86)
+            crack = (44, 40, 76)
         else:
             col = (225, 130, 95) if shaking else (186, 128, 86)
-            border = (112, 74, 48)
-            crack = (84, 52, 34)
+            hi = (248, 178, 140) if shaking else (218, 162, 114)
+            border = (98, 62, 38)
+            crack = (72, 44, 28)
         pygame.draw.rect(surface, col, (sx + shake_x, sy, self.w, self.h))
+        pygame.draw.line(surface, hi, (sx + shake_x + 1, sy + 1), (sx + shake_x + self.w - 2, sy + 1), 1)
         pygame.draw.rect(surface, border, (sx + shake_x, sy, self.w, self.h), 1)
-        pygame.draw.line(surface, crack, (sx + shake_x + 3, sy + 3), (sx + shake_x + self.w - 4, sy + self.h - 4))
+        pygame.draw.line(surface, crack, (sx + shake_x + 3, sy + 3), (sx + shake_x + self.w // 2, sy + self.h // 2))
+        pygame.draw.line(surface, crack, (sx + shake_x + self.w // 2, sy + self.h // 2), (sx + shake_x + self.w - 4, sy + self.h - 4))
+        pygame.draw.line(surface, crack, (sx + shake_x + self.w - 4, sy + 3), (sx + shake_x + self.w // 2 + 1, sy + self.h // 2))
 
 
 @dataclass
@@ -366,9 +389,13 @@ class MovingPlatform:
     def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
         sx = int(round(self.x - cam_x))
         sy = int(round(self.y - cam_y))
-        pygame.draw.rect(surface, (82, 108, 138), (sx, sy, self.w, self.h))
-        pygame.draw.rect(surface, (150, 200, 235), (sx, sy, self.w, 3))
-        pygame.draw.rect(surface, (42, 54, 72), (sx, sy, self.w, self.h), 1)
+        pygame.draw.rect(surface, (68, 92, 124), (sx, sy, self.w, self.h))
+        pygame.draw.rect(surface, (150, 206, 240), (sx + 1, sy + 1, self.w - 2, 2))
+        pygame.draw.rect(surface, (28, 36, 52), (sx, sy, self.w, self.h), 1)
+        # Rivet studs & center indicator light
+        for rx in range(sx + 3, sx + self.w - 3, 8):
+            surface.set_at((rx, sy + self.h - 3), (170, 215, 245))
+        pygame.draw.rect(surface, COL_DASH_READY, (sx + self.w // 2 - 2, sy + 4, 4, 2))
 
 
 @dataclass
@@ -396,8 +423,9 @@ class Projectile:
     def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
         sx = int(round(self.x - cam_x))
         sy = int(round(self.y - cam_y))
+        pygame.draw.circle(surface, (20, 16, 30), (sx, sy), self.radius + 1)
         pygame.draw.circle(surface, self.color, (sx, sy), self.radius)
-        pygame.draw.circle(surface, (245, 250, 255), (sx - 1, sy - 1), 1)
+        pygame.draw.circle(surface, (248, 252, 255), (sx - 1, sy - 1), max(1, self.radius // 2))
 
 
 # (width, height, hp, speed, spiked_top)
@@ -571,9 +599,9 @@ class MutatedRat:
         elif self.kind == "winged":
             if dist_x < 120 and abs(dy) < 85 and self._target_in_patrol_zone(px, dy, margin=24.0, max_dy=85.0):
                 self.facing = 1 if dx >= 0 else -1
-                self.vx = self.facing * (self.speed * 1.35)
-                target_vy = max(-65.0, min(65.0, dy * 1.6))
-                self.vy += (target_vy - self.vy) * min(1.0, dt * 4.5)
+                self.vx = self.facing * (self.speed * 0.675)
+                target_vy = max(-32.5, min(32.5, dy * 0.8))
+                self.vy += (target_vy - self.vy) * min(1.0, dt * 2.25)
             else:
                 self.vx = self.facing * self.speed
                 target_y = self.home_y + math.sin(self.anim_time * 3.5) * 14.0
@@ -581,7 +609,7 @@ class MutatedRat:
         elif self.kind == "blink":
             if self.dash_burst_timer > 0.0:
                 self.dash_burst_timer -= dt
-                self.vx = self.facing * 185.0
+                self.vx = self.facing * 92.5
                 self.telegraph_timer = 0.0
             elif self.telegraph_timer > 0.0:
                 self.telegraph_timer -= dt
@@ -642,7 +670,7 @@ class MutatedRat:
         elif self.kind in ("rat_king", "rat_overlord"):
             self._update_boss_ai(dt, cx, cy, dx, dy, projectiles, on_spit)
         else:
-            chase_speed = self.speed * (1.75 if self.kind == "hulk" else 1.45)
+            chase_speed = self.speed * (0.875 if self.kind == "hulk" else 0.725)
             if dist_x < 130 and self._target_in_patrol_zone(px, dy, margin=4.0, max_dy=36.0):
                 want_dir = 1 if dx >= 0 else -1
                 at_left = self.patrol_min_x is not None and self.x <= self.patrol_min_x + 0.5 and want_dir < 0
