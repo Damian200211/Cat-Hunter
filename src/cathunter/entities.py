@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import pygame
 
 from cathunter.constants import (
@@ -30,7 +30,6 @@ from cathunter.constants import (
     DASH_DURATION,
     DASH_END_SPEED,
     DASH_FREEZE_TIME,
-    DASH_KILL_BOUNCE_Y,
     DASH_SPEED,
     FAST_FALL_SPEED,
     GRAVITY,
@@ -55,7 +54,12 @@ from cathunter.constants import (
     WALL_JUMP_SPEED_Y,
     WALL_SLIDE_SPEED,
 )
-from cathunter.sprites import draw_mutated_rat, draw_tuxedo_cat
+from cathunter.sprites import (
+    draw_bounce_balloon,
+    draw_celeste_orb,
+    draw_mutated_rat,
+    draw_tuxedo_cat,
+)
 
 
 def _approach(val: float, target: float, max_delta: float) -> float:
@@ -123,11 +127,11 @@ class DashAfterimage:
         if self.life <= 0.0:
             return
         alpha = int(170 * (self.life / self.max_life))
-        ghost = pygame.Surface((28, 28), pygame.SRCALPHA)
+        ghost = pygame.Surface((34, 34), pygame.SRCALPHA)
         draw_tuxedo_cat(
             ghost,
-            8,
-            8,
+            11,
+            11,
             self.facing,
             False,
             self.state,
@@ -135,7 +139,7 @@ class DashAfterimage:
             color_override=COL_DASH_READY,
         )
         ghost.set_alpha(alpha)
-        surface.blit(ghost, (int(round(self.x - cam_x - 8)), int(round(self.y - cam_y - 8))))
+        surface.blit(ghost, (int(round(self.x - cam_x - 11)), int(round(self.y - cam_y - 11))))
 
 
 @dataclass
@@ -170,6 +174,41 @@ class DashCrystal:
         pts = [(sx, sy - 6), (sx + 5, sy), (sx, sy + 6), (sx - 5, sy)]
         pygame.draw.polygon(surface, (42, 215, 175), pts)
         pygame.draw.polygon(surface, (180, 255, 240), [(sx, sy - 4), (sx + 3, sy), (sx, sy + 4), (sx - 3, sy)])
+
+
+@dataclass
+class BounceOrb:
+    """Jump-pad Balloon (`balloon`) or Celeste-style Bounce Orb (`orb`)."""
+
+    x: float
+    y: float
+    kind: str = "balloon"  # "balloon" | "orb"
+    respawn_timer: float = 0.0
+    anim_time: float = 0.0
+
+    @property
+    def active(self) -> bool:
+        return self.respawn_timer <= 0.0
+
+    @property
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(int(round(self.x)) - 8, int(round(self.y)) - 8, 16, 16)
+
+    def trigger(self) -> None:
+        self.respawn_timer = 1.6 if self.kind == "balloon" else 0.35
+
+    def update(self, dt: float) -> None:
+        self.anim_time += dt
+        if self.respawn_timer > 0.0:
+            self.respawn_timer = max(0.0, self.respawn_timer - dt)
+
+    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
+        sx = self.x - cam_x
+        sy = self.y - cam_y
+        if self.kind == "balloon":
+            draw_bounce_balloon(surface, sx, sy, self.active, self.anim_time)
+        else:
+            draw_celeste_orb(surface, sx, sy, self.respawn_timer, self.anim_time)
 
 
 @dataclass
@@ -255,17 +294,29 @@ class CrumbleBlock:
                 self.state = "solid"
                 self.timer = 0.0
 
-    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
+    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float, biome: str = "sewer") -> None:
         sx = int(round(self.x - cam_x))
         sy = int(round(self.y - cam_y))
         if self.state == "broken":
-            pygame.draw.rect(surface, (70, 75, 95), (sx + 1, sy + 1, self.w - 2, self.h - 2), 1)
+            pygame.draw.rect(surface, (85, 95, 120), (sx + 1, sy + 1, self.w - 2, self.h - 2), 1)
             return
         shake_x = random.randint(-1, 1) if self.state == "shaking" else 0
-        col = (186, 128, 86) if self.state == "solid" else (225, 130, 95)
+        shaking = self.state == "shaking"
+        if biome == "clouds":
+            col = (255, 225, 165) if shaking else (216, 232, 250)
+            border = (145, 175, 215)
+            crack = (120, 148, 192)
+        elif biome == "space":
+            col = (225, 115, 210) if shaking else (98, 92, 142)
+            border = (165, 175, 225)
+            crack = (52, 48, 86)
+        else:
+            col = (225, 130, 95) if shaking else (186, 128, 86)
+            border = (112, 74, 48)
+            crack = (84, 52, 34)
         pygame.draw.rect(surface, col, (sx + shake_x, sy, self.w, self.h))
-        pygame.draw.rect(surface, (112, 74, 48), (sx + shake_x, sy, self.w, self.h), 1)
-        pygame.draw.line(surface, (84, 52, 34), (sx + shake_x + 3, sy + 3), (sx + shake_x + self.w - 4, sy + self.h - 4))
+        pygame.draw.rect(surface, border, (sx + shake_x, sy, self.w, self.h), 1)
+        pygame.draw.line(surface, crack, (sx + shake_x + 3, sy + 3), (sx + shake_x + self.w - 4, sy + self.h - 4))
 
 
 @dataclass
@@ -349,47 +400,28 @@ class Projectile:
         pygame.draw.circle(surface, (245, 250, 255), (sx - 1, sy - 1), 1)
 
 
+# (width, height, hp, speed, spiked_top)
+RAT_SPECS: dict[str, tuple[int, int, int, float, bool]] = {
+    "stalker": (14, 10, 1, 44.0, False),
+    "spitter": (14, 12, 1, 24.0, False),
+    "hulk": (18, 14, 2, 46.0, True),
+    "winged": (14, 12, 1, 58.0, False),
+    "blink": (14, 11, 1, 42.0, False),
+    "storm_rat": (16, 13, 2, 26.0, False),
+    "astro_rat": (16, 14, 2, 40.0, True),
+    "rat_king": (28, 22, 5, 56.0, True),
+    "rat_overlord": (30, 24, 7, 64.0, True),
+}
+
+
 class MutatedRat:
     """Mutated rat enemy with elevation-tiered variants and abilities."""
 
     def __init__(self, x: float, y: float, kind: str = "stalker", facing: int = -1) -> None:
         self.kind = kind
-        if kind == "rat_overlord":
-            self.w, self.h = 30, 24
-            self.hp = 7
-            self.speed = 64.0
-        elif kind == "rat_king":
-            self.w, self.h = 28, 22
-            self.hp = 5
-            self.speed = 56.0
-        elif kind == "astro_rat":
-            self.w, self.h = 16, 14
-            self.hp = 2
-            self.speed = 40.0
-        elif kind == "storm_rat":
-            self.w, self.h = 16, 13
-            self.hp = 2
-            self.speed = 26.0
-        elif kind == "blink":
-            self.w, self.h = 14, 11
-            self.hp = 1
-            self.speed = 42.0
-        elif kind == "winged":
-            self.w, self.h = 14, 12
-            self.hp = 1
-            self.speed = 58.0
-        elif kind == "hulk":
-            self.w, self.h = 18, 14
-            self.hp = 2
-            self.speed = 46.0
-        elif kind == "spitter":
-            self.w, self.h = 14, 12
-            self.hp = 1
-            self.speed = 24.0
-        else:
-            self.w, self.h = 14, 10
-            self.hp = 1
-            self.speed = 44.0
+        self.w, self.h, self.hp, self.speed, self._spiked_top = RAT_SPECS.get(
+            kind, RAT_SPECS["stalker"]
+        )
 
         self.max_hp = self.hp
         self.x = float(x)
@@ -406,6 +438,21 @@ class MutatedRat:
         self.telegraph_timer = 0.0
         self.dash_burst_timer = 0.0
         self.invuln_timer = 0.0
+        self.patrol_min_x: float | None = None
+        self.patrol_max_x: float | None = None
+
+    def set_patrol_bounds(self, min_x: float, max_x: float) -> None:
+        """Assign a predetermined horizontal route `[min_x, max_x]` for this rat."""
+        self.patrol_min_x = min_x
+        self.patrol_max_x = max(min_x, max_x)
+        self.x = max(self.patrol_min_x, min(self.patrol_max_x, self.x))
+
+    def _target_in_patrol_zone(self, px: float, dy: float, margin: float = 12.0, max_dy: float = 36.0) -> bool:
+        if abs(dy) >= max_dy:
+            return False
+        if self.patrol_min_x is not None and self.patrol_max_x is not None:
+            return (self.patrol_min_x - margin) <= px <= (self.patrol_max_x + self.w + margin)
+        return True
 
     @property
     def rect(self) -> pygame.Rect:
@@ -413,7 +460,7 @@ class MutatedRat:
 
     @property
     def spiked_top(self) -> bool:
-        return self.kind in ("hulk", "rat_king", "astro_rat", "rat_overlord")
+        return self._spiked_top
 
     def take_damage(self, amount: int = 1) -> bool:
         if not self.alive or self.invuln_timer > 0.0:
@@ -425,6 +472,252 @@ class MutatedRat:
             self.alive = False
             return True
         return False
+
+    def _tick_ranged_fire(self, dt: float, in_range: bool, cooldown: float) -> bool:
+        """Advance telegraph and cooldown timers; returns True on the frame the rat fires."""
+        if not in_range:
+            self.telegraph_timer = 0.0
+            return False
+        self.action_timer -= dt
+        if self.action_timer <= 0.35 and self.telegraph_timer <= 0.0:
+            self.telegraph_timer = 0.35
+        if self.action_timer <= 0.0:
+            self.action_timer = cooldown
+            self.telegraph_timer = 0.0
+            return True
+        return False
+
+    def _update_boss_ai(
+        self,
+        dt: float,
+        cx: float,
+        cy: float,
+        dx: float,
+        dy: float,
+        projectiles: list[Projectile],
+        on_spit: callable | None,
+    ) -> None:
+        is_overlord = self.kind == "rat_overlord"
+        self.action_timer -= dt
+        if self.action_timer <= 0.0:
+            self.facing = 1 if dx >= 0 else -1
+            roll = random.random()
+            if roll < 0.42:
+                for spread in (-1.0, 0.0, 1.0):
+                    if is_overlord:
+                        ang = math.atan2(dy, dx) + spread * 0.28
+                        projectiles.append(
+                            Projectile(
+                                cx + self.facing * 10,
+                                cy - 4,
+                                math.cos(ang) * 160.0,
+                                math.sin(ang) * 160.0,
+                                radius=3,
+                                gravity=0.0,
+                                life=2.6,
+                                color=COL_RAT_PLASMA,
+                            )
+                        )
+                    else:
+                        projectiles.append(
+                            Projectile(
+                                cx + self.facing * 10,
+                                cy - 6,
+                                self.facing * 120.0 + spread * 40.0,
+                                -165.0 - abs(spread) * 20.0,
+                            )
+                        )
+                if on_spit:
+                    on_spit()
+                self.action_timer = 1.35 if is_overlord else 1.45
+            elif is_overlord and roll < 0.72:
+                self.vx = self.facing * 190.0
+                self.vy = -80.0 if self.on_ground else self.vy
+                self.action_timer = 0.95
+            else:
+                if self.on_ground:
+                    self.vy = -210.0 if is_overlord else -195.0
+                    self.vx = self.facing * (142.0 if is_overlord else 128.0)
+                self.action_timer = 1.15 if is_overlord else 1.25
+        elif self.on_ground:
+            self.vx = self.facing * self.speed
+
+    def _update_ai(
+        self,
+        dt: float,
+        player_rect: pygame.Rect,
+        projectiles: list[Projectile],
+        on_spit: callable | None,
+    ) -> None:
+        px, py = player_rect.centerx, player_rect.centery
+        cx, cy = self.x + self.w / 2, self.y + self.h / 2
+        dx, dy = px - cx, py - cy
+        dist_x = abs(dx)
+
+        if self.kind == "spitter":
+            self.vx = 0.0
+            in_range = dist_x < 210 and abs(dy) < 110
+            if in_range:
+                self.facing = 1 if dx >= 0 else -1
+            if self._tick_ranged_fire(dt, in_range, 2.05):
+                proj_vx = max(-145.0, min(145.0, dx * 1.15))
+                proj_vy = -125.0 - max(0.0, -dy * 0.6)
+                projectiles.append(Projectile(cx + self.facing * 6, cy - 2, proj_vx, proj_vy))
+                if on_spit:
+                    on_spit()
+        elif self.kind == "winged":
+            if dist_x < 120 and abs(dy) < 85 and self._target_in_patrol_zone(px, dy, margin=24.0, max_dy=85.0):
+                self.facing = 1 if dx >= 0 else -1
+                self.vx = self.facing * (self.speed * 1.35)
+                target_vy = max(-65.0, min(65.0, dy * 1.6))
+                self.vy += (target_vy - self.vy) * min(1.0, dt * 4.5)
+            else:
+                self.vx = self.facing * self.speed
+                target_y = self.home_y + math.sin(self.anim_time * 3.5) * 14.0
+                self.vy = (target_y - self.y) * 3.2
+        elif self.kind == "blink":
+            if self.dash_burst_timer > 0.0:
+                self.dash_burst_timer -= dt
+                self.vx = self.facing * 185.0
+                self.telegraph_timer = 0.0
+            elif self.telegraph_timer > 0.0:
+                self.telegraph_timer -= dt
+                self.vx = 0.0
+                if self.telegraph_timer <= 0.0:
+                    self.dash_burst_timer = 0.24
+            else:
+                self.vx = self.facing * self.speed
+                self.action_timer -= dt
+                if (
+                    self.action_timer <= 0.0
+                    and dist_x < 150
+                    and self._target_in_patrol_zone(px, dy, margin=8.0, max_dy=42.0)
+                ):
+                    self.facing = 1 if dx >= 0 else -1
+                    self.telegraph_timer = 0.35
+                    self.action_timer = 1.85
+        elif self.kind == "storm_rat":
+            self.vx = self.facing * self.speed
+            if self._tick_ranged_fire(dt, dist_x < 220 and abs(dy) < 120, 2.15):
+                for sdir in (-1, 1):
+                    projectiles.append(
+                        Projectile(
+                            cx + sdir * 6,
+                            cy - 2,
+                            sdir * 135.0,
+                            -45.0,
+                            radius=3,
+                            gravity=90.0,
+                            life=2.2,
+                            color=COL_RAT_STORM,
+                        )
+                    )
+                if on_spit:
+                    on_spit()
+        elif self.kind == "astro_rat":
+            self.vx = self.facing * self.speed
+            in_range = dist_x < 230 and abs(dy) < 120
+            if in_range:
+                self.facing = 1 if dx >= 0 else -1
+            if self._tick_ranged_fire(dt, in_range, 1.85):
+                mag = max(1.0, math.hypot(dx, dy))
+                spd = 155.0
+                projectiles.append(
+                    Projectile(
+                        cx + self.facing * 7,
+                        cy - 1,
+                        (dx / mag) * spd,
+                        (dy / mag) * spd,
+                        radius=3,
+                        gravity=0.0,
+                        life=2.4,
+                        color=COL_RAT_PLASMA,
+                    )
+                )
+                if on_spit:
+                    on_spit()
+        elif self.kind in ("rat_king", "rat_overlord"):
+            self._update_boss_ai(dt, cx, cy, dx, dy, projectiles, on_spit)
+        else:
+            chase_speed = self.speed * (1.75 if self.kind == "hulk" else 1.45)
+            if dist_x < 130 and self._target_in_patrol_zone(px, dy, margin=4.0, max_dy=36.0):
+                want_dir = 1 if dx >= 0 else -1
+                at_left = self.patrol_min_x is not None and self.x <= self.patrol_min_x + 0.5 and want_dir < 0
+                at_right = self.patrol_max_x is not None and self.x >= self.patrol_max_x - 0.5 and want_dir > 0
+                if not (at_left or at_right):
+                    self.facing = want_dir
+                self.vx = self.facing * chase_speed
+            else:
+                self.vx = self.facing * self.speed
+
+    def _move_and_collide(self, dt: float, solids: list[pygame.Rect]) -> None:
+        if self.kind != "winged":
+            self.vy = min(MAX_FALL_SPEED, self.vy + GRAVITY * dt)
+
+        # Pre-move edge check for standalone rats without predetermined route bounds
+        if (
+            self.patrol_min_x is None
+            and self.on_ground
+            and self.kind not in ("rat_king", "rat_overlord", "winged")
+            and self.vx != 0.0
+        ):
+            next_x = self.x + self.vx * dt
+            probe_x = int(next_x + (self.w + 2 if self.vx > 0 else -3))
+            probe_y = int(self.y + self.h + 3)
+            if not any(pygame.Rect(probe_x, probe_y, 2, 4).colliderect(s) for s in solids):
+                self.facing *= -1
+                self.vx = 0.0
+                self.dash_burst_timer = 0.0
+
+        self.x += self.vx * dt
+        if self.patrol_min_x is not None and self.patrol_max_x is not None:
+            if self.x <= self.patrol_min_x:
+                self.x = self.patrol_min_x
+                if self.vx < 0:
+                    self.facing = 1
+                    self.vx = 0.0
+                    self.dash_burst_timer = 0.0
+            elif self.x >= self.patrol_max_x:
+                self.x = self.patrol_max_x
+                if self.vx > 0:
+                    self.facing = -1
+                    self.vx = 0.0
+                    self.dash_burst_timer = 0.0
+
+        r = self.rect
+        hit_wall = False
+        for s in solids:
+            if r.colliderect(s):
+                self.x = (s.left - self.w) if self.vx > 0 else s.right
+                hit_wall = True
+                r = self.rect
+        if hit_wall:
+            self.facing *= -1
+            self.vx = 0.0
+            self.dash_burst_timer = 0.0
+
+        self.y += self.vy * dt
+        if self.kind == "winged":
+            self.y = max(self.home_y - 28.0, min(self.home_y + 28.0, self.y))
+        self.on_ground = False
+        r = self.rect
+        for s in solids:
+            if r.colliderect(s):
+                if self.vy > 0:
+                    self.y = s.top - self.h
+                    self.vy = 0.0
+                    self.on_ground = True
+                elif self.vy < 0:
+                    self.y = s.bottom
+                    self.vy = 0.0
+                r = self.rect
+
+        if self.patrol_min_x is None and self.on_ground and self.kind not in ("rat_king", "rat_overlord", "winged"):
+            probe_x = int(self.x + (self.w + 2 if self.facing > 0 else -3))
+            probe_y = int(self.y + self.h + 3)
+            if not any(pygame.Rect(probe_x, probe_y, 2, 4).colliderect(s) for s in solids):
+                self.facing *= -1
+                self.dash_burst_timer = 0.0
 
     def update(
         self,
@@ -442,214 +735,8 @@ class MutatedRat:
         if self.invuln_timer > 0.0:
             self.invuln_timer = max(0.0, self.invuln_timer - dt)
 
-        px, py = player_rect.centerx, player_rect.centery
-        cx, cy = self.x + self.w / 2, self.y + self.h / 2
-        dx = px - cx
-        dy = py - cy
-        dist_x = abs(dx)
-
-        if self.kind == "spitter":
-            self.vx = 0.0
-            if dist_x < 210 and abs(dy) < 110:
-                self.facing = 1 if dx >= 0 else -1
-                self.action_timer -= dt
-                if self.action_timer <= 0.35 and self.telegraph_timer <= 0.0:
-                    self.telegraph_timer = 0.35
-                if self.action_timer <= 0.0:
-                    self.action_timer = 2.05
-                    self.telegraph_timer = 0.0
-                    proj_vx = max(-145.0, min(145.0, dx * 1.15))
-                    proj_vy = -125.0 - max(0.0, -dy * 0.6)
-                    projectiles.append(Projectile(cx + self.facing * 6, cy - 2, proj_vx, proj_vy))
-                    if on_spit:
-                        on_spit()
-            else:
-                self.telegraph_timer = 0.0
-        elif self.kind == "winged":
-            # Flying sine-wave patrol & swoop when cat is near
-            if dist_x < 120 and abs(dy) < 85:
-                self.facing = 1 if dx >= 0 else -1
-                self.vx = self.facing * (self.speed * 1.35)
-                target_vy = max(-65.0, min(65.0, dy * 1.6))
-                self.vy += (target_vy - self.vy) * min(1.0, dt * 4.5)
-            else:
-                self.vx = self.facing * self.speed
-                target_y = self.home_y + math.sin(self.anim_time * 3.5) * 14.0
-                self.vy = (target_y - self.y) * 3.2
-        elif self.kind == "blink":
-            # Electric rat: telegraphs then dashes rapidly horizontally
-            if self.dash_burst_timer > 0.0:
-                self.dash_burst_timer -= dt
-                self.vx = self.facing * 185.0
-                self.telegraph_timer = 0.0
-            elif self.telegraph_timer > 0.0:
-                self.telegraph_timer -= dt
-                self.vx = 0.0
-                if self.telegraph_timer <= 0.0:
-                    self.dash_burst_timer = 0.24
-            else:
-                self.vx = self.facing * self.speed
-                self.action_timer -= dt
-                if self.action_timer <= 0.0 and dist_x < 150 and abs(dy) < 42:
-                    self.facing = 1 if dx >= 0 else -1
-                    self.telegraph_timer = 0.35
-                    self.action_timer = 1.85
-        elif self.kind == "storm_rat":
-            # Shoots twin diagonal/horizontal lightning sparks
-            self.vx = self.facing * self.speed
-            if dist_x < 220 and abs(dy) < 120:
-                self.action_timer -= dt
-                if self.action_timer <= 0.35 and self.telegraph_timer <= 0.0:
-                    self.telegraph_timer = 0.35
-                if self.action_timer <= 0.0:
-                    self.action_timer = 2.15
-                    self.telegraph_timer = 0.0
-                    for sdir in (-1, 1):
-                        projectiles.append(
-                            Projectile(
-                                cx + sdir * 6,
-                                cy - 2,
-                                sdir * 135.0,
-                                -45.0,
-                                radius=3,
-                                gravity=90.0,
-                                life=2.2,
-                                color=COL_RAT_STORM,
-                            )
-                        )
-                    if on_spit:
-                        on_spit()
-            else:
-                self.telegraph_timer = 0.0
-        elif self.kind == "astro_rat":
-            # Armored space rat: patrols & fires fast straight zero-g plasma bolts
-            self.vx = self.facing * self.speed
-            if dist_x < 230 and abs(dy) < 120:
-                self.facing = 1 if dx >= 0 else -1
-                self.action_timer -= dt
-                if self.action_timer <= 0.35 and self.telegraph_timer <= 0.0:
-                    self.telegraph_timer = 0.35
-                if self.action_timer <= 0.0:
-                    self.action_timer = 1.85
-                    self.telegraph_timer = 0.0
-                    mag = max(1.0, math.hypot(dx, dy))
-                    spd = 155.0
-                    projectiles.append(
-                        Projectile(
-                            cx + self.facing * 7,
-                            cy - 1,
-                            (dx / mag) * spd,
-                            (dy / mag) * spd,
-                            radius=3,
-                            gravity=0.0,
-                            life=2.4,
-                            color=COL_RAT_PLASMA,
-                        )
-                    )
-                    if on_spit:
-                        on_spit()
-            else:
-                self.telegraph_timer = 0.0
-        elif self.kind in ("rat_king", "rat_overlord"):
-            is_overlord = self.kind == "rat_overlord"
-            self.action_timer -= dt
-            if self.action_timer <= 0.0:
-                self.facing = 1 if dx >= 0 else -1
-                roll = random.random()
-                if roll < 0.42:
-                    # 3-way spread (zero-g plasma for Overlord, acid barrage for Rat King)
-                    for spread in (-1.0, 0.0, 1.0):
-                        if is_overlord:
-                            ang = math.atan2(dy, dx) + spread * 0.28
-                            projectiles.append(
-                                Projectile(
-                                    cx + self.facing * 10,
-                                    cy - 4,
-                                    math.cos(ang) * 160.0,
-                                    math.sin(ang) * 160.0,
-                                    radius=3,
-                                    gravity=0.0,
-                                    life=2.6,
-                                    color=COL_RAT_PLASMA,
-                                )
-                            )
-                        else:
-                            projectiles.append(
-                                Projectile(
-                                    cx + self.facing * 10,
-                                    cy - 6,
-                                    self.facing * 120.0 + spread * 40.0,
-                                    -165.0 - abs(spread) * 20.0,
-                                )
-                            )
-                    if on_spit:
-                        on_spit()
-                    self.action_timer = 1.35 if is_overlord else 1.45
-                elif is_overlord and roll < 0.72:
-                    # Blink charge across the arena
-                    self.vx = self.facing * 190.0
-                    self.vy = -80.0 if self.on_ground else self.vy
-                    self.action_timer = 0.95
-                else:
-                    if self.on_ground:
-                        self.vy = -210.0 if is_overlord else -195.0
-                        self.vx = self.facing * (142.0 if is_overlord else 128.0)
-                    self.action_timer = 1.15 if is_overlord else 1.25
-            elif self.on_ground:
-                self.vx = self.facing * self.speed
-        else:
-            # Stalker or Hulk patrol + line-of-sight chase
-            chase_speed = self.speed * (1.75 if self.kind == "hulk" else 1.45)
-            if dist_x < 130 and abs(dy) < 36:
-                self.facing = 1 if dx >= 0 else -1
-                self.vx = self.facing * chase_speed
-            else:
-                self.vx = self.facing * self.speed
-
-        # Gravity (winged rats hover without gravity)
-        if self.kind != "winged":
-            self.vy = min(MAX_FALL_SPEED, self.vy + GRAVITY * dt)
-
-        # Horizontal move & wall bounce
-        self.x += self.vx * dt
-        r = self.rect
-        hit_wall = False
-        for s in solids:
-            if r.colliderect(s):
-                if self.vx > 0:
-                    self.x = s.left - self.w
-                elif self.vx < 0:
-                    self.x = s.right
-                hit_wall = True
-                r = self.rect
-        if hit_wall:
-            self.facing *= -1
-            self.vx = 0.0
-            self.dash_burst_timer = 0.0
-
-        # Vertical move
-        self.y += self.vy * dt
-        self.on_ground = False
-        r = self.rect
-        for s in solids:
-            if r.colliderect(s):
-                if self.vy > 0:
-                    self.y = s.top - self.h
-                    self.vy = 0.0
-                    self.on_ground = True
-                elif self.vy < 0:
-                    self.y = s.bottom
-                    self.vy = 0.0
-                r = self.rect
-
-        # Edge turnaround for non-boss ground rats so they stay on platforms
-        if self.on_ground and self.kind not in ("rat_king", "rat_overlord", "winged"):
-            probe_x = int(self.x + (self.w + 2 if self.facing > 0 else -3))
-            probe_y = int(self.y + self.h + 3)
-            probe = pygame.Rect(probe_x, probe_y, 2, 4)
-            if not any(probe.colliderect(s) for s in solids):
-                self.facing *= -1
-                self.dash_burst_timer = 0.0
+        self._update_ai(dt, player_rect, projectiles, on_spit)
+        self._move_and_collide(dt, solids)
 
     def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
         if not self.alive:
@@ -714,6 +801,7 @@ class Player:
         self.anim_time = 0.0
         self.squash_x = 1.0
         self.squash_y = 1.0
+        self.land_timer = 0.0
         self.afterimage_timer = 0.0
         self.wall_dust_timer = 0.0
 
@@ -741,6 +829,7 @@ class Player:
         self.dead = False
         self.squash_x = 1.0
         self.squash_y = 1.0
+        self.land_timer = 0.0
         if full_heal:
             self.health = MAX_HEALTH
             self.invuln_timer = 0.0
@@ -813,6 +902,7 @@ class Player:
         self.vx = dx * DASH_SPEED
         self.vy = dy * DASH_SPEED
         self.climbing = False
+        self.land_timer = 0.0
         self.squash_x = 1.38 if abs(dx) > abs(dy) else 0.72
         self.squash_y = 0.72 if abs(dx) > abs(dy) else 1.38
         events["dash"] = True
@@ -839,6 +929,7 @@ class Player:
         self.on_ground = False
         self.coyote_timer = 0.0
         self.jump_buffer_timer = 0.0
+        self.land_timer = 0.0
         self.squash_x = 0.72
         self.squash_y = 1.34
         events["jump"] = True
@@ -896,6 +987,8 @@ class Player:
             return events
 
         self.anim_time += dt
+        if self.land_timer > 0.0:
+            self.land_timer = max(0.0, self.land_timer - dt)
         self.squash_x = _approach(self.squash_x, 1.0, dt * 5.0)
         self.squash_y = _approach(self.squash_y, 1.0, dt * 5.0)
 
@@ -926,10 +1019,6 @@ class Player:
             self.stamina = MAX_STAMINA
             if not self.is_dashing:
                 self.has_dash = True
-            if not self.was_on_ground:
-                self.squash_x = 1.28
-                self.squash_y = 0.74
-                self._spawn_dust(particles, 4)
         elif self.coyote_timer > 0.0:
             self.coyote_timer = max(0.0, self.coyote_timer - dt)
 
@@ -977,9 +1066,9 @@ class Player:
             if inp.move_x != 0 and self.wall_jump_lock_timer <= 0.0 and not self.climbing:
                 self.facing = inp.move_x
 
-            # Wall grab & climb
+            # Wall grab & climb (allow latching when falling/slow rise, keep latching while climbing)
             can_grab = self.wall_dir != 0 and inp.grab_held and self.stamina > 0.0 and not self.on_ground
-            if can_grab and self.vy >= -40.0:
+            if can_grab and (self.climbing or self.vy >= -40.0):
                 self.climbing = True
                 self.facing = self.wall_dir
                 self.vx = 0.0
@@ -1057,6 +1146,17 @@ class Player:
         self._move_x(self.vx * dt, solids)
         self._move_y(self.vy * dt, solids)
 
+        # Trigger landing animation & dust on the exact touchdown frame
+        if self.on_ground and not self.was_on_ground:
+            self.coyote_timer = COYOTE_TIME
+            self.stamina = MAX_STAMINA
+            if not self.is_dashing:
+                self.has_dash = True
+            self.squash_x = 1.32
+            self.squash_y = 0.70
+            self.land_timer = 0.13
+            self._spawn_dust(particles, 6)
+
         return events
 
     def _move_x(self, amount: float, solids: list[pygame.Rect]) -> None:
@@ -1097,14 +1197,31 @@ class Player:
                     self.vy = 0.0
                     self.on_ground = True
                 r = self.rect
+        if self.y < 2.0:
+            self.y = 2.0
+            if self.vy < 0.0:
+                self.vy = 0.0
 
     def _current_anim_state(self) -> str:
         if self.is_dashing:
+            dx, dy = self.dash_dir
+            if abs(dx) < 0.25 and dy < -0.5:
+                return "dash_up"
+            if abs(dx) < 0.25 and dy > 0.5:
+                return "dash_down"
+            if dy < -0.25:
+                return "dash_diag_up"
+            if dy > 0.25:
+                return "dash_diag_down"
             return "dash"
-        if self.climbing or (self.wall_dir != 0 and not self.on_ground and self.vy > 0):
+        if self.climbing:
+            return "climb_move" if abs(self.vy) > 5.0 else "climb"
+        if self.wall_dir != 0 and not self.on_ground and self.vy > 0:
             return "climb"
         if not self.on_ground:
             return "jump" if self.vy < 0 else "fall"
+        if self.land_timer > 0.0:
+            return "land"
         if abs(self.vx) > 12.0:
             return "run"
         return "idle"
@@ -1148,7 +1265,7 @@ class Player:
             self.anim_time,
             squash_x=self.squash_x,
             squash_y=self.squash_y,
-            stamina_low=self.stamina < 30.0,
+            stamina_low=self.stamina < 20.0,
             invuln_blink=blink,
         )
         # Small Celeste-style stamina indicator bar when climbing or stamina < max

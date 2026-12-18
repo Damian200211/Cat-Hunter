@@ -135,11 +135,24 @@ _CAT_BODY_AIR = [
     "........................",
 ]
 
-_CAT_BODY_DASH = [
+_CAT_BODY_LAND = [
+    "........................",
+    "........................",
+    "........................",
+    ".........CCCCCC.........",
+    "......#######WW###......",
+    "...##########WW####.....",
+    ".##.#########WW####.....",
+    "#...#########WW####.....",
+    ".....#######..WW..WW....",
+    ".....WW...WW............",
+]
+
+_CAT_BODY_DASH_A = [
     "........................",
     ".....#######WW###.......",
     "..##########WW####......",
-    "#W##########WW#####.....",
+    "#W##########WW#####WW...",
     "....########WW###.......",
     "......####....WW........",
     "........................",
@@ -148,17 +161,69 @@ _CAT_BODY_DASH = [
     "........................",
 ]
 
-_CAT_BODY_CLIMB = [
+_CAT_BODY_DASH_B = [
+    "........................",
+    "....########WW####......",
+    ".###########WW#####WW...",
+    "##W#########WW####......",
+    "...#########WW###.......",
+    ".....#####....WW........",
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+]
+
+_CAT_BODY_DASH_UP = [
+    "........................",
+    ".........##WW##WW.......",
+    "........###WW###........",
+    "........###WW###........",
+    ".......####WW###........",
+    ".......#####W##.........",
+    "........######..........",
+    ".........####...........",
+    ".........###............",
+    "..........#W............",
+]
+
+_CAT_BODY_DASH_DOWN = [
+    "...........#W...........",
+    "...........##...........",
+    "..........###...........",
+    ".........#####..........",
+    "........######..........",
+    "........####WW#.........",
+    "........####WW##........",
+    ".........###WW##........",
+    ".........##WW##.........",
+    "..........WW..WW........",
+]
+
+_CAT_BODY_CLIMB_A = [
+    "........................",
+    ".........##WW###WW......",
+    ".......#####WW####......",
+    "......######WW###.......",
+    ".....#######WW##........",
+    "....########WW##........",
+    "..##########WW##WW......",
+    ".##..#######WW###.......",
+    ".....######.WW#.........",
+    "......WW................",
+]
+
+_CAT_BODY_CLIMB_B = [
     "........................",
     ".........##WW####.......",
-    ".......#####WW####......",
+    ".......#####WW###WW.....",
     "......######WW###.......",
     ".....#######WW##WW......",
     "....########WW##........",
     "..##########WW###.......",
-    ".##..#######WW##WW......",
+    ".##..#######WW##........",
     ".....######.WW#.........",
-    "......WW................",
+    ".......WW...............",
 ]
 
 _CAT_BODY_SLEEP = [
@@ -224,11 +289,17 @@ def draw_tuxedo_cat(
 
     head_ox, head_oy = 0, 2
     body_oy = 12
+    tilt_deg = 0.0
     if state == "sleep":
         breath = 1 if math.sin(anim_time * 2.6) > 0.35 else 0
         body_rows = _CAT_BODY_SLEEP
         head_ox = 2
         head_oy = 9 + breath
+        body_oy = 12
+    elif state == "land":
+        body_rows = _CAT_BODY_LAND
+        head_ox = 1
+        head_oy = 5
         body_oy = 12
     elif state == "run":
         stride = int(anim_time * 14.0) % 2
@@ -238,41 +309,75 @@ def draw_tuxedo_cat(
     elif state in ("jump", "fall"):
         body_rows = _CAT_BODY_AIR
         head_oy = 1 if state == "jump" else 2
-    elif state == "dash":
-        body_rows = _CAT_BODY_DASH
-        head_ox = 2
+    elif state in ("dash", "dash_diag_up", "dash_diag_down"):
+        dash_frame = int(anim_time * 28.0) % 2
+        body_rows = _CAT_BODY_DASH_A if dash_frame == 0 else _CAT_BODY_DASH_B
+        head_ox = 3 if dash_frame == 0 else 2
         head_oy = 4
         body_oy = 14
-    elif state == "climb":
-        body_rows = _CAT_BODY_CLIMB
-        head_ox = 1
-        head_oy = 2 + int(round(math.sin(anim_time * 14.0)))
+        if state == "dash_diag_up":
+            tilt_deg = 24.0
+        elif state == "dash_diag_down":
+            tilt_deg = -24.0
+    elif state == "dash_up":
+        body_rows = _CAT_BODY_DASH_UP
+        head_ox = 0
+        head_oy = 0
+        body_oy = 10
+    elif state == "dash_down":
+        _blit_pixel_rows(canvas, _CAT_BODY_DASH_DOWN, palette, ox=0, oy=2)
+        _blit_pixel_rows(canvas, head_rows, palette, ox=0, oy=10)
+        # Outstretched diving paws below head
+        canvas.set_at((10, 21), palette["W"])
+        canvas.set_at((11, 21), palette["W"])
+        canvas.set_at((14, 21), palette["W"])
+        canvas.set_at((15, 21), palette["W"])
+        body_rows = None
+    elif state in ("climb", "climb_move"):
+        if state == "climb_move":
+            climb_step = int(anim_time * 14.0) % 2
+            body_rows = _CAT_BODY_CLIMB_A if climb_step == 0 else _CAT_BODY_CLIMB_B
+            head_ox = 1
+            head_oy = 2 + climb_step
+        else:
+            body_rows = _CAT_BODY_CLIMB_A
+            head_ox = 1
+            head_oy = 2 + (1 if math.sin(anim_time * 4.5) > 0.6 else 0)
     else:
         body_rows = _CAT_BODY_IDLE
 
-    _blit_pixel_rows(canvas, body_rows, palette, ox=0, oy=body_oy)
-    _blit_pixel_rows(canvas, head_rows, palette, ox=head_ox, oy=head_oy)
+    if body_rows is not None:
+        _blit_pixel_rows(canvas, body_rows, palette, ox=0, oy=body_oy)
+        _blit_pixel_rows(canvas, head_rows, palette, ox=head_ox, oy=head_oy)
 
-    # Subtle tail-tip motion in idle
+    # Subtle tail-tip motion in idle, plus energy streak pixels in dash
     if state == "idle" and not color_override:
         wag = int(round(math.sin(anim_time * 4.5)))
         if wag > 0:
             canvas.set_at((0, 19), COL_CAT_BLACK)
             canvas.set_at((1, 18), COL_CAT_BLACK)
+    elif state.startswith("dash") and not color_override:
+        streak_x = 0 if int(anim_time * 28.0) % 2 == 0 else 2
+        canvas.set_at((streak_x, 15), COL_DASH_READY)
+        canvas.set_at((streak_x + 1, 17), COL_DASH_READY)
+
+    if tilt_deg != 0.0:
+        canvas = pygame.transform.rotate(canvas, tilt_deg)
 
     if facing < 0:
         canvas = pygame.transform.flip(canvas, True, False)
 
     # Anchor body center (x_local=12) to hitbox center (x + 6) and feet (y_local=22) to hitbox bottom (y + 14)
+    cw, ch = canvas.get_size()
     if abs(squash_x - 1.0) > 0.02 or abs(squash_y - 1.0) > 0.02:
-        new_w = max(8, int(round(24 * squash_x)))
-        new_h = max(8, int(round(24 * squash_y)))
+        new_w = max(8, int(round(cw * squash_x)))
+        new_h = max(8, int(round(ch * squash_y)))
         canvas = pygame.transform.scale(canvas, (new_w, new_h))
         draw_x = int(round(x + 6 - new_w * 0.5))
         draw_y = int(round(y + 14 - new_h * (22.0 / 24.0)))
     else:
-        draw_x = int(round(x - 6))
-        draw_y = int(round(y - 8))
+        draw_x = int(round(x + 6 - cw * 0.5))
+        draw_y = int(round(y + 14 - ch * (22.0 / 24.0)))
 
     surface.blit(canvas, (draw_x, draw_y))
 
@@ -537,3 +642,59 @@ def draw_cat_bed(surface: pygame.Surface, x: float, y: float) -> None:
     # Front dip & tiny paw stitching
     pygame.draw.rect(surface, (186, 56, 84), (sx + 9, sy + 7, 10, 3))
     pygame.draw.rect(surface, (248, 232, 212), (sx + 13, sy + 8, 2, 2))
+
+
+def draw_bounce_balloon(
+    surface: pygame.Surface,
+    cx: float,
+    cy: float,
+    active: bool,
+    anim_time: float,
+) -> None:
+    """Draw a bobbing striped jump-pad balloon."""
+    sx = int(round(cx))
+    sy = int(round(cy + math.sin(anim_time * 3.8) * 2.5))
+    if not active:
+        pygame.draw.circle(surface, (95, 105, 130), (sx, sy), 6, 1)
+        return
+
+    # Curly string below balloon
+    sway = int(round(math.sin(anim_time * 5.0) * 1.5))
+    pygame.draw.line(surface, (220, 225, 240), (sx, sy + 8), (sx + sway, sy + 14), 1)
+    # Balloon knot
+    pygame.draw.polygon(surface, (225, 68, 92), [(sx - 2, sy + 8), (sx + 2, sy + 8), (sx, sy + 6)])
+    # Main colorful balloon oval + gold stripe + glossy highlight
+    pygame.draw.ellipse(surface, (235, 68, 96), (sx - 7, sy - 8, 14, 15))
+    pygame.draw.rect(surface, COL_GOLD, (sx - 6, sy - 2, 12, 3))
+    pygame.draw.ellipse(surface, (255, 140, 160), (sx - 5, sy - 6, 4, 5))
+    pygame.draw.rect(surface, (255, 248, 250), (sx - 4, sy - 5, 2, 2))
+
+
+def draw_celeste_orb(
+    surface: pygame.Surface,
+    cx: float,
+    cy: float,
+    cooldown: float,
+    anim_time: float,
+) -> None:
+    """Draw a Celeste-style glowing bounce orb / bumper."""
+    sx = int(round(cx))
+    sy = int(round(cy + math.sin(anim_time * 4.2) * 1.8))
+    pulse = int(round(math.sin(anim_time * 7.5) * 1.5))
+    cooling = cooldown > 0.0
+
+    ring_col = (140, 160, 190) if cooling else (72, 235, 255)
+    core_col = (100, 115, 150) if cooling else (235, 76, 178)
+    r = 7 if cooling else 8 + max(0, pulse)
+
+    # Outer bumper spikes (8-point Celeste bumper silhouette)
+    for k in range(8):
+        ang = anim_time * 1.8 + k * (math.pi / 4.0)
+        px = sx + int(round(math.cos(ang) * (r + 2)))
+        py = sy + int(round(math.sin(ang) * (r + 2)))
+        pygame.draw.circle(surface, ring_col, (px, py), 1)
+
+    pygame.draw.circle(surface, ring_col, (sx, sy), r, 2)
+    pygame.draw.circle(surface, core_col, (sx, sy), 5)
+    if not cooling:
+        pygame.draw.circle(surface, (245, 250, 255), (sx - 2, sy - 2), 2)

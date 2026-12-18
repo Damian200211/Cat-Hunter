@@ -1,0 +1,137 @@
+"""Persistent keybind and audio settings for CatHunter."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import pygame
+
+
+ACTION_LABELS: list[tuple[str, str]] = [
+    ("move_left", "Move Left"),
+    ("move_right", "Move Right"),
+    ("aim_up", "Aim Up"),
+    ("aim_down", "Aim Down"),
+    ("jump", "Jump / Wall Jump"),
+    ("dash", "8-Dir Dash"),
+    ("grab", "Grab / Climb Wall"),
+    ("restart", "Restart Stage"),
+    ("pause", "Pause"),
+]
+
+DEFAULT_KEYBINDS: dict[str, list[int]] = {
+    "move_left": [pygame.K_LEFT, pygame.K_a],
+    "move_right": [pygame.K_RIGHT, pygame.K_d],
+    "aim_up": [pygame.K_UP, pygame.K_w],
+    "aim_down": [pygame.K_DOWN, pygame.K_s],
+    "jump": [pygame.K_SPACE, pygame.K_z],
+    "dash": [pygame.K_x, pygame.K_j],
+    "grab": [pygame.K_LSHIFT, pygame.K_k],
+    "restart": [pygame.K_r],
+    "pause": [pygame.K_ESCAPE, pygame.K_p],
+}
+
+_NICE_KEY_NAMES = {
+    pygame.K_LEFT: "LEFT",
+    pygame.K_RIGHT: "RIGHT",
+    pygame.K_UP: "UP",
+    pygame.K_DOWN: "DOWN",
+    pygame.K_SPACE: "SPACE",
+    pygame.K_LSHIFT: "L-SHIFT",
+    pygame.K_RSHIFT: "R-SHIFT",
+    pygame.K_LCTRL: "L-CTRL",
+    pygame.K_RCTRL: "R-CTRL",
+    pygame.K_LALT: "L-ALT",
+    pygame.K_RALT: "R-ALT",
+    pygame.K_RETURN: "ENTER",
+    pygame.K_ESCAPE: "ESC",
+    pygame.K_TAB: "TAB",
+    pygame.K_BACKSPACE: "BKSP",
+}
+
+
+def format_key_name(key: int) -> str:
+    if key in _NICE_KEY_NAMES:
+        return _NICE_KEY_NAMES[key]
+    return pygame.key.name(key).upper()
+
+
+def default_settings_path() -> Path:
+    return Path.home() / ".config" / "cathunter" / "settings.json"
+
+
+class SettingsManager:
+    """Manages customizable keybinds and audio mute state with JSON persistence."""
+
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = path if path is not None else default_settings_path()
+        self.keybinds: dict[str, list[int]] = {k: list(v) for k, v in DEFAULT_KEYBINDS.items()}
+        self.muted: bool = False
+        self.load()
+
+    def load(self) -> None:
+        if not self.path.exists():
+            return
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+
+        if isinstance(data.get("muted"), bool):
+            self.muted = data["muted"]
+
+        raw_binds = data.get("keybinds")
+        if isinstance(raw_binds, dict):
+            for action, _ in ACTION_LABELS:
+                keys = raw_binds.get(action)
+                if isinstance(keys, list):
+                    valid = [int(k) for k in keys if isinstance(k, int) and k > 0]
+                    if valid:
+                        self.keybinds[action] = valid[:2]
+
+    def save(self) -> None:
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "muted": self.muted,
+                "keybinds": self.keybinds,
+            }
+            self.path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        except OSError:
+            pass
+
+    def reset_defaults(self) -> None:
+        self.keybinds = {k: list(v) for k, v in DEFAULT_KEYBINDS.items()}
+        self.save()
+
+    def rebind(self, action: str, new_key: int) -> None:
+        """Bind `action` to `new_key`, removing `new_key` from conflicting actions."""
+        if action not in self.keybinds:
+            return
+        for other_action, keys in self.keybinds.items():
+            if other_action == action:
+                continue
+            if new_key in keys:
+                remaining = [k for k in keys if k != new_key]
+                # Keep another action from becoming completely unbound if possible
+                if remaining:
+                    self.keybinds[other_action] = remaining
+                else:
+                    # Swap old primary key of `action` into `other_action`
+                    old_keys = self.keybinds[action]
+                    if old_keys:
+                        self.keybinds[other_action] = [old_keys[0]]
+        self.keybinds[action] = [new_key]
+        self.save()
+
+    def is_pressed(self, keys_state: pygame.key.ScancodeWrapper, action: str) -> bool:
+        return any(bool(keys_state[k]) for k in self.keybinds.get(action, ()))
+
+    def matches_event_key(self, event_key: int, action: str) -> bool:
+        return event_key in self.keybinds.get(action, ())
+
+    def format_binding(self, action: str) -> str:
+        keys = self.keybinds.get(action, [])
+        if not keys:
+            return "UNBOUND"
+        return " / ".join(format_key_name(k) for k in keys)

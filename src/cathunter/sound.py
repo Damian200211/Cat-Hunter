@@ -67,6 +67,8 @@ class SoundManager:
         self.sounds["checkpoint"] = self._synth(0.22, 440.0, 880.0, "triangle", 0.20)
         self.sounds["spit"] = self._synth(0.10, 380.0, 190.0, "square", 0.12)
         self.sounds["win"] = self._synth(0.45, 440.0, 1320.0, "triangle", 0.26)
+        self.sounds["bounce"] = self._synth(0.16, 260.0, 780.0, "triangle", 0.22)
+        self.sounds["orb_bounce"] = self._synth(0.18, 340.0, 960.0, "square", 0.16)
 
     def play(self, name: str) -> None:
         if self.enabled and not self.muted:
