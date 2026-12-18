@@ -14,12 +14,14 @@ from cathunter.constants import (
 )
 
 
-DPAD_CENTER = (114, 152)
-DPAD_RADIUS = 90
+DPAD_CENTER = (92, 174)
+DPAD_RADIUS = 63
 DPAD_ZONE_MAX_X = 236.0
 DPAD_ZONE_MIN_Y = 24.0
-DPAD_DEADZONE_X = 12.0
-DPAD_DEADZONE_Y = 14.0
+DPAD_DEADZONE_X = 8.0
+DPAD_DEADZONE_Y = 10.0
+DPAD_KNOB_TRAVEL = 34.0
+DPAD_MAX_LEASH = 34.0
 DPAD_HOLD_HIDE_DELAY = 1.2
 DPAD_FADE_OUT_SPEED = 2.8
 DPAD_FADE_IN_SPEED = 5.0
@@ -161,6 +163,15 @@ class TouchController:
                 cx, cy = self.dpad_anchor
                 dx, dy = px - cx, py - cy
                 dist = math.hypot(dx, dy)
+                if dist > DPAD_MAX_LEASH and dist > 1e-3:
+                    # Motion-track: pull the floating anchor behind the thumb so movement never cuts out
+                    ux, uy = dx / dist, dy / dist
+                    cx = max(0.0, min(float(VIRTUAL_WIDTH), px - ux * DPAD_MAX_LEASH))
+                    cy = max(DPAD_ZONE_MIN_Y, min(float(VIRTUAL_HEIGHT), py - uy * DPAD_MAX_LEASH))
+                    self.dpad_anchor = (cx, cy)
+                    dx, dy = px - cx, py - cy
+                    dist = math.hypot(dx, dy)
+
                 if dx < -DPAD_DEADZONE_X:
                     self.move_x = -1
                 elif dx > DPAD_DEADZONE_X:
@@ -169,7 +180,7 @@ class TouchController:
                     self.move_y = -1
                 elif dy > DPAD_DEADZONE_Y:
                     self.move_y = 1
-                scale = min(1.0, 50.0 / dist) if dist > 1e-3 else 0.0
+                scale = min(1.0, DPAD_KNOB_TRAVEL / dist) if dist > 1e-3 else 0.0
                 self.dpad_knob = (cx + dx * scale, cy + dy * scale)
                 continue
 
@@ -191,15 +202,15 @@ class TouchController:
             cx, cy = int(round(anchor[0])), int(round(anchor[1]))
             pygame.draw.circle(overlay, (14, 18, 34, int(round(115 * vis))), (cx, cy), DPAD_RADIUS)
             pygame.draw.circle(overlay, (150, 190, 235, int(round(165 * vis))), (cx, cy), DPAD_RADIUS, 2)
-            for ox, oy in ((-52, 0), (52, 0), (0, -52), (0, 52)):
-                pygame.draw.circle(overlay, (190, 215, 245, int(round(115 * vis))), (cx + ox, cy + oy), 8)
+            for ox, oy in ((-36, 0), (36, 0), (0, -36), (0, 36)):
+                pygame.draw.circle(overlay, (190, 215, 245, int(round(115 * vis))), (cx + ox, cy + oy), 6)
             knob_pos = (
                 (int(round(self.dpad_knob[0])), int(round(self.dpad_knob[1])))
                 if self.dpad_knob is not None
                 else (cx, cy)
             )
             knob_base = (*COL_DASH_READY, int(round(195 * vis))) if self.dpad_knob is not None else (210, 225, 245, int(round(135 * vis)))
-            pygame.draw.circle(overlay, knob_base, knob_pos, 26)
+            pygame.draw.circle(overlay, knob_base, knob_pos, 18)
 
         # Action Buttons: JUMP, DASH, CLIMB
         buttons = [

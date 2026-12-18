@@ -675,6 +675,26 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertEqual((tc.move_x, tc.move_y), (-1, 1))
         tc.handle_event(pygame.event.Event(pygame.FINGERUP, finger_id=5), screen)
 
+        # Motion-tracked anchor follows far slides and reverses cleanly on short flick back
+        tc.handle_event(
+            pygame.event.Event(pygame.FINGERDOWN, finger_id=6, x=80.0 / VIRTUAL_WIDTH, y=170.0 / VIRTUAL_HEIGHT),
+            screen,
+        )
+        tc.handle_event(
+            pygame.event.Event(pygame.FINGERMOTION, finger_id=6, x=260.0 / VIRTUAL_WIDTH, y=170.0 / VIRTUAL_HEIGHT),
+            screen,
+        )
+        self.assertEqual(tc.move_x, 1)
+        self.assertIsNotNone(tc.dpad_anchor)
+        self.assertGreater(tc.dpad_anchor[0], 200.0)
+        # Reversing left by 48px from x=260 switches immediately to move_x == -1
+        tc.handle_event(
+            pygame.event.Event(pygame.FINGERMOTION, finger_id=6, x=212.0 / VIRTUAL_WIDTH, y=170.0 / VIRTUAL_HEIGHT),
+            screen,
+        )
+        self.assertEqual(tc.move_x, -1)
+        tc.handle_event(pygame.event.Event(pygame.FINGERUP, finger_id=6), screen)
+
         # Verify in-game HUD touch buttons (Restart & Pause) and touch overlay render
         with tempfile.TemporaryDirectory() as tmp:
             game = Game(

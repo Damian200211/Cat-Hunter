@@ -9,6 +9,8 @@ LOADER_STYLE = """
         html, body {
             background-color: #0b0e18 !important;
             overflow: hidden;
+            overscroll-behavior: none;
+            touch-action: none;
             margin: 0;
             padding: 0;
             width: 100%;
