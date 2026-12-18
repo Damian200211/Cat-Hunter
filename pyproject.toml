@@ -1,7 +1,7 @@
 [project]
 name = "cathunter"
 version = "0.2.0"
-description = "Celeste-inspired 2D side-scrolling platformer featuring a black-and-white cat hunting mutated rats from the sewers to outer space."
+description = "A 2D side-scrolling action-platformer featuring a black-and-white cat hunting mutated rats from the sewers to outer space."
 readme = "README.md"
 authors = [
     { name = "Damian Le", email = "ledamian355@gmail.com" }
