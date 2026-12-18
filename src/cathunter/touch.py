@@ -1,0 +1,168 @@
+"""Multi-touch virtual D-pad and action buttons for mobile/tablet browsers."""
+
+from __future__ import annotations
+
+import math
+import pygame
+
+from cathunter.constants import (
+    COL_DASH_READY,
+    COL_GOLD,
+    COL_UI_TEXT,
+    VIRTUAL_HEIGHT,
+    VIRTUAL_WIDTH,
+)
+
+
+DPAD_CENTER = (66, 206)
+DPAD_RADIUS = 42
+DPAD_HIT_RADIUS = 56
+
+BTN_JUMP = (426, 214, 24)   # cx, cy, visual radius
+BTN_DASH = (372, 226, 21)
+BTN_CLIMB = (426, 158, 19)
+
+RECT_PAUSE = pygame.Rect(212, 2, 22, 16)
+RECT_RESTART = pygame.Rect(238, 2, 22, 16)
+
+
+class TouchController:
+    """Tracks multi-touch pointers and renders translucent virtual controls."""
+
+    def __init__(self) -> None:
+        self.active_fingers: dict[int, tuple[float, float]] = {}
+        self.touch_seen: bool = False
+        self.dpad_knob: tuple[float, float] | None = None
+        self.move_x: int = 0
+        self.move_y: int = 0
+        self.jump_held: bool = False
+        self.dash_held: bool = False
+        self.grab_held: bool = False
+
+    def should_show(self, touch_mode: str) -> bool:
+        if touch_mode == "on":
+            return True
+        if touch_mode == "off":
+            return False
+        return self.touch_seen
+
+    def handle_event(
+        self,
+        event: pygame.event.Event,
+        screen_size: tuple[int, int],
+    ) -> tuple[bool, tuple[float, float] | None]:
+        """Process touch/mouse events. Returns `(is_tap_down, virtual_pos)`."""
+        win_w = max(1, screen_size[0])
+        win_h = max(1, screen_size[1])
+
+        if event.type == pygame.FINGERDOWN:
+            self.touch_seen = True
+            pos = (float(event.x) * VIRTUAL_WIDTH, float(event.y) * VIRTUAL_HEIGHT)
+            self.active_fingers[int(event.finger_id)] = pos
+            self._recompute_controls()
+            return True, pos
+
+        if event.type == pygame.FINGERMOTION:
+            self.touch_seen = True
+            pos = (float(event.x) * VIRTUAL_WIDTH, float(event.y) * VIRTUAL_HEIGHT)
+            self.active_fingers[int(event.finger_id)] = pos
+            self._recompute_controls()
+            return False, None
+
+        if event.type == pygame.FINGERUP:
+            self.active_fingers.pop(int(event.finger_id), None)
+            self._recompute_controls()
+            return False, None
+
+        if event.type == pygame.MOUSEBUTTONDOWN and getattr(event, "button", 1) == 1:
+            if not getattr(event, "touch", False):
+                pos = (
+                    (float(event.pos[0]) / win_w) * VIRTUAL_WIDTH,
+                    (float(event.pos[1]) / win_h) * VIRTUAL_HEIGHT,
+                )
+                self.active_fingers[-1] = pos
+                self._recompute_controls()
+                return True, pos
+
+        if event.type == pygame.MOUSEBUTTONUP and getattr(event, "button", 1) == 1:
+            if not getattr(event, "touch", False):
+                self.active_fingers.pop(-1, None)
+                self._recompute_controls()
+                return False, None
+
+        return False, None
+
+    def clear(self) -> None:
+        self.active_fingers.clear()
+        self._recompute_controls()
+
+    def _recompute_controls(self) -> None:
+        self.move_x = 0
+        self.move_y = 0
+        self.jump_held = False
+        self.dash_held = False
+        self.grab_held = False
+        self.dpad_knob = None
+
+        cx, cy = DPAD_CENTER
+        for px, py in self.active_fingers.values():
+            dx, dy = px - cx, py - cy
+            dist = math.hypot(dx, dy)
+            if dist <= DPAD_HIT_RADIUS:
+                if dx < -10.0:
+                    self.move_x = -1
+                elif dx > 10.0:
+                    self.move_x = 1
+                if dy < -13.0:
+                    self.move_y = -1
+                elif dy > 13.0:
+                    self.move_y = 1
+                scale = min(1.0, 22.0 / dist) if dist > 1e-3 else 0.0
+                self.dpad_knob = (cx + dx * scale, cy + dy * scale)
+
+            if math.hypot(px - BTN_JUMP[0], py - BTN_JUMP[1]) <= BTN_JUMP[2] + 6:
+                self.jump_held = True
+            if math.hypot(px - BTN_DASH[0], py - BTN_DASH[1]) <= BTN_DASH[2] + 6:
+                self.dash_held = True
+            if math.hypot(px - BTN_CLIMB[0], py - BTN_CLIMB[1]) <= BTN_CLIMB[2] + 6:
+                self.grab_held = True
+
+    def draw(self, canvas: pygame.Surface, font_sm: pygame.font.Font, has_dash: bool) -> None:
+        """Render translucent D-pad, Jump/Dash/Climb buttons, and quick Pause/Restart pills."""
+        overlay = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT), pygame.SRCALPHA)
+
+        # Virtual 8-way D-Pad
+        cx, cy = DPAD_CENTER
+        pygame.draw.circle(overlay, (14, 18, 34, 115), (cx, cy), DPAD_RADIUS)
+        pygame.draw.circle(overlay, (150, 190, 235, 165), (cx, cy), DPAD_RADIUS, 2)
+        for ox, oy in ((-24, 0), (24, 0), (0, -24), (0, 24)):
+            pygame.draw.circle(overlay, (190, 215, 245, 110), (cx + ox, cy + oy), 5)
+        knob_pos = (
+            (int(round(self.dpad_knob[0])), int(round(self.dpad_knob[1])))
+            if self.dpad_knob is not None
+            else (cx, cy)
+        )
+        knob_col = (*COL_DASH_READY, 195) if self.dpad_knob is not None else (210, 225, 245, 130)
+        pygame.draw.circle(overlay, knob_col, knob_pos, 14)
+
+        # Action Buttons: JUMP, DASH, CLIMB
+        buttons = [
+            (BTN_JUMP, "JMP", self.jump_held, COL_GOLD),
+            (BTN_DASH, "DSH", self.dash_held, COL_DASH_READY if has_dash else (140, 150, 175)),
+            (BTN_CLIMB, "CLM", self.grab_held, (145, 235, 165)),
+        ]
+        for (bx, by, br), label, active, accent in buttons:
+            fill_a = 175 if active else 105
+            pygame.draw.circle(overlay, (14, 18, 34, fill_a), (bx, by), br)
+            pygame.draw.circle(overlay, (*accent, 215 if active else 160), (bx, by), br, 2)
+            lbl = font_sm.render(label, True, COL_UI_TEXT if active else accent)
+            overlay.blit(lbl, (bx - lbl.get_width() // 2, by - lbl.get_height() // 2))
+
+        # Top-bar Pause & Restart quick-tap pills
+        for rect, txt in ((RECT_PAUSE, "||"), (RECT_RESTART, "R")):
+            pygame.draw.rect(overlay, (18, 24, 44, 170), rect)
+            pygame.draw.rect(overlay, (*COL_DASH_READY, 170), rect, 1)
+            t = font_sm.render(txt, True, COL_UI_TEXT)
+            overlay.blit(t, (rect.centerx - t.get_width() // 2, rect.centery - t.get_height() // 2))
+
+        canvas.blit(overlay, (0, 0))

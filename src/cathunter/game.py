@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 from pathlib import Path
 import random
@@ -45,6 +46,7 @@ from cathunter.savegame import SaveData, SaveManager
 from cathunter.settings import ACTION_LABELS, SettingsManager
 from cathunter.sound import SoundManager
 from cathunter.sprites import draw_cat_bed, draw_tuxedo_cat
+from cathunter.touch import RECT_PAUSE, RECT_RESTART, TouchController
 
 
 class FloatingText:
@@ -89,6 +91,7 @@ class Game:
         self.saved_run: SaveData | None = self.save_manager.load()
         self.sound = SoundManager(enabled=not headless)
         self.sound.muted = self.settings.muted
+        self.touch = TouchController()
 
         self.font_sm = pygame.font.SysFont("monospace", 9, bold=True)
         self.font_md = pygame.font.SysFont("monospace", 13, bold=True)
@@ -253,11 +256,13 @@ class Game:
 
     def _gather_input(self) -> InputState:
         keys = pygame.key.get_pressed()
-        move_x = int(self.settings.is_pressed(keys, "move_right")) - int(self.settings.is_pressed(keys, "move_left"))
-        move_y = int(self.settings.is_pressed(keys, "aim_down")) - int(self.settings.is_pressed(keys, "aim_up"))
-        jump_held = self.settings.is_pressed(keys, "jump")
-        dash_held = self.settings.is_pressed(keys, "dash")
-        grab_held = self.settings.is_pressed(keys, "grab")
+        kbd_x = int(self.settings.is_pressed(keys, "move_right")) - int(self.settings.is_pressed(keys, "move_left"))
+        kbd_y = int(self.settings.is_pressed(keys, "aim_down")) - int(self.settings.is_pressed(keys, "aim_up"))
+        move_x = max(-1, min(1, kbd_x + self.touch.move_x))
+        move_y = max(-1, min(1, kbd_y + self.touch.move_y))
+        jump_held = self.settings.is_pressed(keys, "jump") or self.touch.jump_held
+        dash_held = self.settings.is_pressed(keys, "dash") or self.touch.dash_held
+        grab_held = self.settings.is_pressed(keys, "grab") or self.touch.grab_held
 
         jump_pressed = jump_held and not self._prev_jump
         dash_pressed = dash_held and not self._prev_dash
@@ -696,9 +701,16 @@ class Game:
         draw_text_pop(self.canvas, "SETTINGS - KEYBINDS", self.font_md, COL_GOLD, cx, panel_y + 7, shadow_offset=1)
 
         rows: list[tuple[str, str]] = [(label, self.settings.format_binding(action)) for action, label in ACTION_LABELS]
-        rows.extend([("Sound Effects", "OFF" if self.settings.muted else "ON"), ("Reset to Defaults", ""), ("Back", "")])
+        rows.extend(
+            [
+                ("Sound Effects", "OFF" if self.settings.muted else "ON"),
+                ("Touch Controls", self.settings.touch_mode.upper()),
+                ("Reset to Defaults", ""),
+                ("Back", ""),
+            ]
+        )
 
-        start_y, row_h = panel_y + 28, 16
+        start_y, row_h = panel_y + 26, 15
         for idx, (label, val) in enumerate(rows):
             ry = start_y + idx * row_h
             selected = idx == self.settings_index
@@ -709,16 +721,16 @@ class Game:
                 self.canvas.blit(hl, (panel_x + 10, ry))
 
             lbl_surf = self.font_sm.render(("> " if selected else "  ") + label, True, COL_GOLD if selected else COL_UI_TEXT)
-            self.canvas.blit(lbl_surf, (panel_x + 16, ry + 3))
+            self.canvas.blit(lbl_surf, (panel_x + 16, ry + 2))
 
             if val:
                 is_listening = selected and self.settings_listening and idx < len(ACTION_LABELS)
                 badge_text = "PRESS ANY KEY..." if is_listening else f"[ {val} ]"
                 badge_col = COL_GOLD if is_listening else (COL_DASH_READY if selected else (195, 215, 240))
                 val_surf = self.font_sm.render(badge_text, True, badge_col)
-                self.canvas.blit(val_surf, (panel_x + panel_w - val_surf.get_width() - 18, ry + 3))
+                self.canvas.blit(val_surf, (panel_x + panel_w - val_surf.get_width() - 18, ry + 2))
 
-        draw_text_pop(self.canvas, "ENTER/SPACE: Change   ESC: Cancel / Back", self.font_sm, (175, 205, 235), cx, panel_y + panel_h - 15, shadow_offset=1)
+        draw_text_pop(self.canvas, "ENTER/TAP: Change   ESC: Cancel / Back", self.font_sm, (175, 205, 235), cx, panel_y + panel_h - 14, shadow_offset=1)
 
     def render(self) -> None:
         if self.state == "TITLE":
@@ -762,6 +774,9 @@ class Game:
                 self.canvas.blit(self.font_sm.render(ft.text, True, ft.color), (int(round(ft.x - cx)), int(round(ft.y - cy))))
 
             draw_hud(self.canvas, self, NUM_LEVELS)
+
+            if self.state == "PLAYING" and self.touch.should_show(self.settings.touch_mode):
+                self.touch.draw(self.canvas, self.font_sm, self.player.has_dash)
 
             if self.state == "LEVEL_TRANSITION":
                 draw_level_transition(self.canvas, self, NUM_LEVELS)
@@ -814,6 +829,22 @@ class Game:
         self.sound.muted = self.settings.muted
         self.settings.save()
 
+    def _activate_title_option(self, opt_id: str) -> None:
+        if opt_id == "continue":
+            self.continue_saved_game()
+        elif opt_id == "new_game":
+            self.start_new_game()
+        elif opt_id == "settings":
+            self.confirm_delete_save = False
+            self._open_settings("TITLE")
+        elif opt_id == "delete_save":
+            if self.confirm_delete_save:
+                self._delete_save()
+                self.sound.play("rat_hit")
+            else:
+                self.confirm_delete_save = True
+                self.sound.play("jump")
+
     def _handle_title_key(self, key: int) -> bool:
         options = self._title_menu_options()
         n_opts = len(options)
@@ -827,20 +858,7 @@ class Game:
             self.sound.play("jump")
         elif key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_z):
             opt_id, _ = options[self.title_menu_index]
-            if opt_id == "continue":
-                self.continue_saved_game()
-            elif opt_id == "new_game":
-                self.start_new_game()
-            elif opt_id == "settings":
-                self.confirm_delete_save = False
-                self._open_settings("TITLE")
-            elif opt_id == "delete_save":
-                if self.confirm_delete_save:
-                    self._delete_save()
-                    self.sound.play("rat_hit")
-                else:
-                    self.confirm_delete_save = True
-                    self.sound.play("jump")
+            self._activate_title_option(opt_id)
         elif key == pygame.K_ESCAPE:
             if self.confirm_delete_save:
                 self.confirm_delete_save = False
@@ -848,9 +866,24 @@ class Game:
                 return False
         return True
 
+    def _activate_settings_row(self, idx: int) -> None:
+        num_actions = len(ACTION_LABELS)
+        if idx < num_actions:
+            self.settings_listening = True
+        elif idx == num_actions:
+            self._toggle_mute()
+        elif idx == num_actions + 1:
+            self.settings.cycle_touch_mode()
+            self.sound.play("jump")
+        elif idx == num_actions + 2:
+            self.settings.reset_defaults()
+            self.sound.play("checkpoint")
+        else:
+            self.state = self.settings_return_state
+
     def _handle_settings_key(self, key: int) -> None:
         num_actions = len(ACTION_LABELS)
-        total_rows = num_actions + 3
+        total_rows = num_actions + 4
         if self.settings_listening:
             if key != pygame.K_ESCAPE:
                 action, _ = ACTION_LABELS[self.settings_index]
@@ -866,15 +899,61 @@ class Game:
         elif key == pygame.K_ESCAPE:
             self.state = self.settings_return_state
         elif key in (pygame.K_SPACE, pygame.K_RETURN):
-            if self.settings_index < num_actions:
-                self.settings_listening = True
-            elif self.settings_index == num_actions:
-                self._toggle_mute()
-            elif self.settings_index == num_actions + 1:
-                self.settings.reset_defaults()
-                self.sound.play("checkpoint")
-            else:
-                self.state = self.settings_return_state
+            self._activate_settings_row(self.settings_index)
+
+    def _handle_tap(self, pos: tuple[float, float]) -> None:
+        tx, ty = pos
+        if self.state == "TITLE":
+            options = self._title_menu_options()
+            btn_h = 18 if len(options) > 2 else 21
+            pitch = 21 if len(options) > 2 else 26
+            start_btn_y = 163 if len(options) > 2 else 176
+            btn_x = (VIRTUAL_WIDTH - 248) // 2
+            for idx, (opt_id, _) in enumerate(options):
+                rect = pygame.Rect(btn_x, start_btn_y + idx * pitch, 248, btn_h)
+                if rect.collidepoint(tx, ty):
+                    self.title_menu_index = idx
+                    self._activate_title_option(opt_id)
+                    return
+        elif self.state == "SETTINGS":
+            panel_x, panel_y, panel_w = (VIRTUAL_WIDTH - 372) // 2, 12, 372
+            start_y, row_h = panel_y + 26, 15
+            total_rows = len(ACTION_LABELS) + 4
+            for idx in range(total_rows):
+                rect = pygame.Rect(panel_x + 10, start_y + idx * row_h, panel_w - 20, row_h)
+                if rect.collidepoint(tx, ty):
+                    self.settings_index = idx
+                    self.settings_listening = False
+                    self._activate_settings_row(idx)
+                    return
+        elif self.state == "PLAYING" and self.touch.should_show(self.settings.touch_mode):
+            if RECT_PAUSE.collidepoint(tx, ty):
+                self.touch.clear()
+                self.state = "PAUSED"
+            elif RECT_RESTART.collidepoint(tx, ty):
+                self.touch.clear()
+                self.restart_current_stage()
+        elif self.state == "PAUSED":
+            actions = [
+                lambda: setattr(self, "state", "PLAYING"),
+                lambda: self._open_settings("PAUSED"),
+                lambda: (setattr(self, "state", "PLAYING"), self.restart_current_stage()),
+                self._toggle_mute,
+                lambda: (
+                    self._write_save(),
+                    setattr(self, "title_menu_index", 0),
+                    setattr(self, "confirm_delete_save", False),
+                    setattr(self, "state", "TITLE"),
+                ),
+            ]
+            for idx, fn in enumerate(actions):
+                if pygame.Rect(110, 92 + idx * 20, 260, 18).collidepoint(tx, ty):
+                    fn()
+                    return
+        elif self.state == "LEVEL_TRANSITION":
+            self._finish_level_transition()
+        elif self.state == "VICTORY":
+            self.start_new_game()
 
     def handle_event(self, event: pygame.event.Event) -> bool:
         """Handle a single pygame event. Returns False if the game should quit."""
@@ -882,6 +961,15 @@ class Game:
             if self.state in ("PLAYING", "PAUSED", "LEVEL_TRANSITION"):
                 self._write_save()
             return False
+
+        is_tap, tap_pos = self.touch.handle_event(event, self.screen.get_size())
+        if is_tap or event.type == pygame.KEYDOWN:
+            self.sound.ensure_initialized()
+
+        if is_tap and tap_pos is not None:
+            self._handle_tap(tap_pos)
+            return True
+
         if event.type != pygame.KEYDOWN:
             return True
 
@@ -891,6 +979,7 @@ class Game:
             self._handle_settings_key(event.key)
         elif self.state == "PLAYING":
             if self.settings.matches_event_key(event.key, "pause") or event.key == pygame.K_ESCAPE:
+                self.touch.clear()
                 self.state = "PAUSED"
             elif self.settings.matches_event_key(event.key, "restart"):
                 self.restart_current_stage()
@@ -920,7 +1009,8 @@ class Game:
                 return False
         return True
 
-    def run(self) -> None:
+    async def run_async(self) -> None:
+        """Asynchronous main loop compatible with desktop Python and browser Pygbag."""
         running = True
         while running:
             dt = min(0.033, self.clock.tick(FPS) / 1000.0)
@@ -931,8 +1021,12 @@ class Game:
             inp = self._gather_input() if self.state == "PLAYING" else InputState()
             self.step(dt, inp)
             self.render()
+            await asyncio.sleep(0)
 
         pygame.quit()
+
+    def run(self) -> None:
+        asyncio.run(self.run_async())
 
 
 def main() -> None:

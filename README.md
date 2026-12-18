@@ -44,7 +44,8 @@ You play as a sharp-eyed black-and-white cat on a relentless climb to the top. A
 
 Designed with clean separation of concerns, zero external asset dependencies, and automated headless verification:
 
-- **Decoupled Simulation & Rendering**: `Game` ([game.py](src/cathunter/game.py)) orchestrates state transitions, fixed-timestep simulation, combat, and input, while [renderer.py](src/cathunter/renderer.py) handles multi-layer biome parallax, tile styling, weather effects, boss HUD bars, and ascent transitions.
+- **Decoupled Simulation & Rendering**: `Game` ([game.py](src/cathunter/game.py)) orchestrates an async-capable state machine, fixed-timestep simulation, combat, and keyboard + multi-touch input, while [renderer.py](src/cathunter/renderer.py) handles multi-layer biome parallax, tile styling, weather effects, boss HUD bars, and ascent transitions.
+- **Desktop & Browser Cross-Platform**: Runs natively via SDL2 or compiles to WebAssembly via Pygbag ([main.py](main.py)), automatically switching persistence between local JSON files and browser `localStorage` ([storage.py](src/cathunter/storage.py)) and rendering virtual multi-touch controls ([touch.py](src/cathunter/touch.py)) on mobile browsers.
 - **Data-Driven Entities & Physics**: [entities.py](src/cathunter/entities.py) implements axis-separated AABB collision, corner correction, coyote/buffer timers, and table-driven enemy specifications (`RAT_SPECS`).
 - **Procedural Assets & Audio**: [sprites.py](src/cathunter/sprites.py) renders pixel-art character animations and props onto `480×270` virtual surfaces scaled cleanly to the window, and [sound.py](src/cathunter/sound.py) synthesizes retro sound effects directly via PCM wave generation (`array` + `math`).
 - **Automated Verification**: [test_mechanics.py](tests/test_mechanics.py) runs headless via `SDL_VIDEODRIVER=dummy` to validate physics invariants, enemy AI and route bounds, save/settings persistence, boss victory conditions, and a **BFS graph-reachability check** across all 15 level maps.
@@ -52,6 +53,7 @@ Designed with clean separation of concerns, zero external asset dependencies, an
 ### Project Structure
 
 ```text
+├── main.py          # Async WebAssembly (Pygbag) and standalone root entrypoint
 src/cathunter/
 ├── __init__.py      # Package entrypoint
 ├── __main__.py      # `python -m cathunter` runner
@@ -64,15 +66,28 @@ src/cathunter/
 ├── settings.py      # Persistent JSON keybind and audio settings manager
 ├── sound.py         # Procedural retro wave SFX synthesizer
 └── sprites.py       # Pixel-art cat, mutated rats, food bowls, beds, and orbs
+├── storage.py       # Cross-platform storage backend (JSON file / browser localStorage)
+└── touch.py         # Multi-touch virtual D-pad, action buttons, and screen-tap handler
 tests/
 └── test_mechanics.py
 ```
 
 ---
 
+## Play in Browser (Desktop & Mobile)
+
+CatHunter compiles to **WebAssembly** via Pygbag and deploys automatically via GitHub Pages:
+
+- **Live Web Link**: `https://damian200211.github.io/Cat-Hunter/` *(published automatically on push to `master` via [.github/workflows/deploy.yml](.github/workflows/deploy.yml))*
+- **Desktop Browsers**: Use keyboard controls directly in the browser window (`Arrow Keys`/`WASD`, `Space`/`Z`, `X`/`J`, `Shift`/`K`).
+- **Phone & Tablet Browsers**: Tap anywhere to reveal the **multi-touch virtual D-pad** and **Jump / Dash / Climb** buttons, plus on-screen **Pause** (`||`) and **Restart** (`R`) controls. You can also force touch controls `ON`, `OFF`, or `AUTO` in **Settings → Touch Controls**.
+- **Browser Saves**: Run progress and settings automatically persist in your browser's `localStorage`.
+
+---
+
 ## Controls
 
-All bindings can be viewed and remapped in **Settings (Keybinds)** from the Main Menu or Pause Menu (`S`).
+All keyboard bindings and touch visibility can be configured in **Settings** from the Main Menu or Pause Menu (`S`).
 
 | Action | Default Keys |
 | --- | --- |

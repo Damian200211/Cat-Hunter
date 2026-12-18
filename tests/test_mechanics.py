@@ -7,17 +7,29 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame
 
-from cathunter.constants import MAX_STAMINA
+from cathunter import storage
+from cathunter.constants import MAX_STAMINA, VIRTUAL_HEIGHT, VIRTUAL_WIDTH
 from cathunter.entities import BounceOrb, InputState, MutatedRat, Player, Projectile
 from cathunter.game import Game
 from cathunter.levels import NUM_LEVELS, _RAW_LEVELS, load_level
 from cathunter.settings import SettingsManager
+from cathunter.sound import SoundManager
+from cathunter.touch import (
+    BTN_CLIMB,
+    BTN_DASH,
+    BTN_JUMP,
+    DPAD_CENTER,
+    RECT_PAUSE,
+    RECT_RESTART,
+    TouchController,
+)
 
 
 class TestCatHunterMechanics(unittest.TestCase):
@@ -272,8 +284,14 @@ class TestCatHunterMechanics(unittest.TestCase):
             self.assertEqual(game.settings.keybinds["jump"], [pygame.K_q])
             self.assertNotIn(pygame.K_q, game.settings.keybinds["move_left"])
 
-            # Reset defaults and go Back
-            game.settings_index = 10  # Reset to Defaults
+            # Toggle Touch Controls mode and Reset defaults, then go Back
+            game.settings_index = 10  # Touch Controls
+            game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
+            self.assertEqual(game.settings.touch_mode, "on")
+            game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
+            self.assertEqual(game.settings.touch_mode, "off")
+
+            game.settings_index = 11  # Reset to Defaults
             game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
             self.assertIn(pygame.K_LEFT, game.settings.keybinds["move_left"])
             self.assertIn(pygame.K_SPACE, game.settings.keybinds["jump"])
@@ -528,6 +546,134 @@ class TestCatHunterMechanics(unittest.TestCase):
             g2.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
             self.assertEqual(g2.level_index, 0)
             self.assertEqual(g2.saved_run.level_index, 0)
+
+    def test_touch_controls_multitouch_and_hud_taps(self) -> None:
+        tc = TouchController()
+        screen = (VIRTUAL_WIDTH, VIRTUAL_HEIGHT)
+        self.assertFalse(tc.should_show("auto"))
+        self.assertTrue(tc.should_show("on"))
+        self.assertFalse(tc.should_show("off"))
+
+        # Multi-touch: hold right+up on D-pad (finger 1) and Jump (finger 2) + Dash (finger 3)
+        tc.handle_event(
+            pygame.event.Event(
+                pygame.FINGERDOWN,
+                finger_id=1,
+                x=(DPAD_CENTER[0] + 24) / VIRTUAL_WIDTH,
+                y=(DPAD_CENTER[1] - 20) / VIRTUAL_HEIGHT,
+            ),
+            screen,
+        )
+        tc.handle_event(
+            pygame.event.Event(
+                pygame.FINGERDOWN,
+                finger_id=2,
+                x=BTN_JUMP[0] / VIRTUAL_WIDTH,
+                y=BTN_JUMP[1] / VIRTUAL_HEIGHT,
+            ),
+            screen,
+        )
+        tc.handle_event(
+            pygame.event.Event(
+                pygame.FINGERDOWN,
+                finger_id=3,
+                x=BTN_DASH[0] / VIRTUAL_WIDTH,
+                y=BTN_DASH[1] / VIRTUAL_HEIGHT,
+            ),
+            screen,
+        )
+        self.assertTrue(tc.should_show("auto"))
+        self.assertEqual((tc.move_x, tc.move_y), (1, -1))
+        self.assertTrue(tc.jump_held)
+        self.assertTrue(tc.dash_held)
+        self.assertFalse(tc.grab_held)
+
+        # Slide finger 2 up to Climb button
+        tc.handle_event(
+            pygame.event.Event(
+                pygame.FINGERMOTION,
+                finger_id=2,
+                x=BTN_CLIMB[0] / VIRTUAL_WIDTH,
+                y=BTN_CLIMB[1] / VIRTUAL_HEIGHT,
+            ),
+            screen,
+        )
+        self.assertFalse(tc.jump_held)
+        self.assertTrue(tc.grab_held)
+
+        # Release all fingers
+        for fid in (1, 2, 3):
+            tc.handle_event(pygame.event.Event(pygame.FINGERUP, finger_id=fid), screen)
+        self.assertEqual((tc.move_x, tc.move_y), (0, 0))
+        self.assertFalse(tc.dash_held)
+        self.assertFalse(tc.grab_held)
+
+        # Verify in-game HUD touch buttons (Restart & Pause) and touch overlay render
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Game(
+                headless=True,
+                settings_path=Path(tmp) / "settings.json",
+                save_path=Path(tmp) / "save.json",
+            )
+            game.start_new_game()
+            game.touch.touch_seen = True
+            game.render()
+
+            # Tap Restart pill
+            game.player.x = 123.0
+            game.handle_event(
+                pygame.event.Event(
+                    pygame.FINGERDOWN,
+                    finger_id=10,
+                    x=RECT_RESTART.centerx / VIRTUAL_WIDTH,
+                    y=RECT_RESTART.centery / VIRTUAL_HEIGHT,
+                )
+            )
+            game.handle_event(pygame.event.Event(pygame.FINGERUP, finger_id=10))
+            self.assertEqual(game.deaths, 1)
+
+            # Tap Pause pill
+            game.handle_event(
+                pygame.event.Event(
+                    pygame.FINGERDOWN,
+                    finger_id=11,
+                    x=RECT_PAUSE.centerx / VIRTUAL_WIDTH,
+                    y=RECT_PAUSE.centery / VIRTUAL_HEIGHT,
+                )
+            )
+            game.handle_event(pygame.event.Event(pygame.FINGERUP, finger_id=11))
+            self.assertEqual(game.state, "PAUSED")
+
+    def test_storage_web_localstorage_and_sound_unlock(self) -> None:
+        fake_store: dict[str, str] = {}
+
+        class FakeLocalStorage:
+            def getItem(self, key: str) -> str | None:
+                return fake_store.get(key)
+
+            def setItem(self, key: str, value: str) -> None:
+                fake_store[key] = value
+
+            def removeItem(self, key: str) -> None:
+                fake_store.pop(key, None)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dummy_path = Path(tmp) / "unused.json"
+            with (
+                mock.patch.object(storage, "is_web_runtime", return_value=True),
+                mock.patch.object(storage, "_get_local_storage", return_value=FakeLocalStorage()),
+            ):
+                self.assertIsNone(storage.read_text("k1", dummy_path))
+                storage.write_text("k1", dummy_path, '{"ok":true}')
+                self.assertEqual(storage.read_text("k1", dummy_path), '{"ok":true}')
+                self.assertFalse(dummy_path.exists())
+                self.assertTrue(storage.delete_entry("k1", dummy_path))
+                self.assertIsNone(storage.read_text("k1", dummy_path))
+                self.assertFalse(storage.delete_entry("k1", dummy_path))
+
+        snd = SoundManager(enabled=False)
+        snd.ensure_initialized()
+        self.assertFalse(snd.enabled)
 
 
 if __name__ == "__main__":

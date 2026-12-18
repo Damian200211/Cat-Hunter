@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 import pygame
 
+from cathunter.storage import read_text, write_text
+
 
 ACTION_LABELS: list[tuple[str, str]] = [
     ("move_left", "Move Left"),
@@ -61,24 +63,31 @@ def default_settings_path() -> Path:
 
 
 class SettingsManager:
-    """Manages customizable keybinds and audio mute state with JSON persistence."""
+    """Manages customizable keybinds, touch overlay mode, and audio mute state."""
+
+    STORAGE_KEY = "cathunter_settings_v1"
 
     def __init__(self, path: Path | None = None) -> None:
+        self._explicit_path = path is not None
         self.path = path if path is not None else default_settings_path()
         self.keybinds: dict[str, list[int]] = {k: list(v) for k, v in DEFAULT_KEYBINDS.items()}
         self.muted: bool = False
+        self.touch_mode: str = "auto"  # "auto" | "on" | "off"
         self.load()
 
     def load(self) -> None:
-        if not self.path.exists():
+        text = read_text(self.STORAGE_KEY, self.path, force_file=self._explicit_path)
+        if text is None:
             return
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+            data = json.loads(text)
+        except json.JSONDecodeError:
             return
 
         if isinstance(data.get("muted"), bool):
             self.muted = data["muted"]
+        if data.get("touch_mode") in ("auto", "on", "off"):
+            self.touch_mode = data["touch_mode"]
 
         raw_binds = data.get("keybinds")
         if isinstance(raw_binds, dict):
@@ -90,15 +99,19 @@ class SettingsManager:
                         self.keybinds[action] = valid[:2]
 
     def save(self) -> None:
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            payload = {
-                "muted": self.muted,
-                "keybinds": self.keybinds,
-            }
-            self.path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        except OSError:
-            pass
+        payload = {
+            "muted": self.muted,
+            "touch_mode": self.touch_mode,
+            "keybinds": self.keybinds,
+        }
+        write_text(self.STORAGE_KEY, self.path, json.dumps(payload, indent=2), force_file=self._explicit_path)
+
+    def cycle_touch_mode(self) -> str:
+        order = ("auto", "on", "off")
+        nxt = order[(order.index(self.touch_mode) + 1) % len(order)]
+        self.touch_mode = nxt
+        self.save()
+        return nxt
 
     def reset_defaults(self) -> None:
         self.keybinds = {k: list(v) for k, v in DEFAULT_KEYBINDS.items()}

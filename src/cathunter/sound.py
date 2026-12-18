@@ -11,10 +11,16 @@ class SoundManager:
     """Synthesizes and plays lightweight chiptune/retro sound effects."""
 
     def __init__(self, enabled: bool = True) -> None:
+        self._allow_audio = enabled
         self.enabled = False
         self.muted = False
         self.sounds: dict[str, pygame.mixer.Sound] = {}
-        if not enabled:
+        if enabled:
+            self.ensure_initialized()
+
+    def ensure_initialized(self) -> None:
+        """Initialize pygame.mixer safely (useful after first browser user gesture)."""
+        if not self._allow_audio or self.enabled:
             return
         try:
             if not pygame.mixer.get_init():

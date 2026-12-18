@@ -1,4 +1,4 @@
-"""Persistent save-game manager for CatHunter."""
+"""Persistent save-game manager for CatHunter (desktop JSON + browser localStorage)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 from cathunter.levels import NUM_LEVELS
+from cathunter.storage import delete_entry, is_web_runtime, read_text, write_text
 
 
 @dataclass
@@ -25,18 +26,24 @@ def default_save_path() -> Path:
 class SaveManager:
     """Loads, writes, and deletes the player's persistent run save."""
 
+    STORAGE_KEY = "cathunter_save_v1"
+
     def __init__(self, path: Path | None = None) -> None:
+        self._explicit_path = path is not None
         self.path = path if path is not None else default_save_path()
 
     def exists(self) -> bool:
+        if not self._explicit_path and is_web_runtime():
+            return read_text(self.STORAGE_KEY, self.path, force_file=False) is not None
         return self.path.exists()
 
     def load(self) -> SaveData | None:
-        if not self.path.exists():
+        text = read_text(self.STORAGE_KEY, self.path, force_file=self._explicit_path)
+        if text is None:
             return None
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+            raw = json.loads(text)
+        except json.JSONDecodeError:
             return None
 
         if not isinstance(raw, dict):
@@ -70,24 +77,14 @@ class SaveManager:
         )
 
     def save(self, data: SaveData) -> None:
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            payload = {
-                "level_index": max(0, min(NUM_LEVELS - 1, data.level_index)),
-                "collected_fish_ids": sorted(set(data.collected_fish_ids)),
-                "run_time": round(max(0.0, data.run_time), 2),
-                "deaths": max(0, data.deaths),
-                "rats_hunted": max(0, data.rats_hunted),
-            }
-            self.path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        except OSError:
-            pass
+        payload = {
+            "level_index": max(0, min(NUM_LEVELS - 1, data.level_index)),
+            "collected_fish_ids": sorted(set(data.collected_fish_ids)),
+            "run_time": round(max(0.0, data.run_time), 2),
+            "deaths": max(0, data.deaths),
+            "rats_hunted": max(0, data.rats_hunted),
+        }
+        write_text(self.STORAGE_KEY, self.path, json.dumps(payload, indent=2), force_file=self._explicit_path)
 
     def delete(self) -> bool:
-        try:
-            if self.path.exists():
-                self.path.unlink()
-                return True
-        except OSError:
-            pass
-        return False
+        return delete_entry(self.STORAGE_KEY, self.path, force_file=self._explicit_path)
