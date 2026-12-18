@@ -404,13 +404,13 @@ class Projectile:
 RAT_SPECS: dict[str, tuple[int, int, int, float, bool]] = {
     "stalker": (14, 10, 1, 44.0, False),
     "spitter": (14, 12, 1, 24.0, False),
-    "hulk": (18, 14, 2, 46.0, True),
+    "hulk": (18, 14, 1, 46.0, True),
     "winged": (14, 12, 1, 58.0, False),
     "blink": (14, 11, 1, 42.0, False),
-    "storm_rat": (16, 13, 2, 26.0, False),
-    "astro_rat": (16, 14, 2, 40.0, True),
-    "rat_king": (28, 22, 5, 56.0, True),
-    "rat_overlord": (30, 24, 7, 64.0, True),
+    "storm_rat": (16, 13, 1, 26.0, False),
+    "astro_rat": (16, 14, 1, 40.0, True),
+    "rat_king": (28, 22, 6, 56.0, True),
+    "rat_overlord": (30, 24, 6, 64.0, True),
 }
 
 

@@ -16,7 +16,7 @@ import pygame
 
 from cathunter import storage
 from cathunter.constants import MAX_STAMINA, VIRTUAL_HEIGHT, VIRTUAL_WIDTH
-from cathunter.entities import BounceOrb, InputState, MutatedRat, Player, Projectile
+from cathunter.entities import BounceOrb, InputState, MutatedRat, Player, Projectile, RAT_SPECS
 from cathunter.game import Game
 from cathunter.levels import NUM_LEVELS, _RAW_LEVELS, load_level
 from cathunter.settings import SettingsManager
@@ -165,9 +165,17 @@ class TestCatHunterMechanics(unittest.TestCase):
             game.player.x = hulk.x - game.player.w + 2
             game.player.y = hulk.y
             game.step(1 / 60, InputState(move_x=1, dash_pressed=True))
-            self.assertEqual(hulk.hp, 1)
+            self.assertEqual(hulk.hp, 0)
+            self.assertFalse(hulk.alive)
             self.assertTrue(game.player.has_dash)
             self.assertLess(game.player.vy, -100.0)
+
+            # Only bosses take multiple dashes (6 dashes); all regular rats die in 1 dash
+            for kind, spec in RAT_SPECS.items():
+                if kind in ("rat_king", "rat_overlord"):
+                    self.assertEqual(spec[2], 6)
+                else:
+                    self.assertEqual(spec[2], 1)
 
     def test_elevation_rat_variants_and_abilities(self) -> None:
         solids = [pygame.Rect(0, 200, 400, 16)]
@@ -229,12 +237,19 @@ class TestCatHunterMechanics(unittest.TestCase):
             game.load_stage(14)
             self.assertEqual(game.level.biome, "space")
             boss = next(r for r in game.level.rats if r.kind == "rat_overlord")
+            self.assertEqual(boss.max_hp, 6)
             self.assertTrue(game.level.requires_boss_clear)
             game.player.x = float(game.level.exit_rect.x)
             game.player.y = float(game.level.exit_rect.y)
             game.step(1 / 60, InputState())
             self.assertEqual(game.state, "PLAYING")
-            boss.alive = False
+            for _ in range(5):
+                boss.invuln_timer = 0.0
+                self.assertFalse(boss.take_damage(1))
+            boss.invuln_timer = 0.0
+            self.assertTrue(boss.take_damage(1))
+            game.player.x = float(game.level.exit_rect.x)
+            game.player.y = float(game.level.exit_rect.y)
             game.step(1 / 60, InputState())
             self.assertEqual(game.state, "VICTORY")
 
