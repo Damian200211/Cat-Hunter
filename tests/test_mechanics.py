@@ -642,7 +642,7 @@ class TestCatHunterMechanics(unittest.TestCase):
         )
         self.assertEqual(tc.move_x, 1)
         self.assertEqual(tc.dpad_visibility, 1.0)
-        for _ in range(120):
+        for _ in range(30):
             tc.update(1 / 60)
         self.assertEqual(tc.dpad_visibility, 0.0)
         self.assertEqual(tc.move_x, 1)
