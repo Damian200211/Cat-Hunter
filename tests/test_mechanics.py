@@ -797,6 +797,8 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertIn("orientationchange", result)
         self.assertIn("fitCanvas", result)
         self.assertNotIn("(vw / vh) > 2.6", result)
+        self.assertNotIn("Tap for Fullscreen", result)
+        self.assertIn("Rotate horizontally for fullscreen", result)
         self.assertIn("capture: true", result)
         self.assertIn('id="infobox"', result)
         # Ensure canvas/infobox are queried dynamically inside callbacks (never null before body parses)

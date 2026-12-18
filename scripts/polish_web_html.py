@@ -45,7 +45,7 @@ LOADER_STYLE = """
             font-weight: 700;
             white-space: nowrap;
             box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
-            cursor: pointer;
+            pointer-events: none;
         }
 
         #ch-rotate-pill.visible {
@@ -232,7 +232,7 @@ LOADER_MARKUP = r"""
         </div>
     </div>
 
-    <button id="ch-rotate-pill" type="button">Rotate horizontally &bull; Tap for Fullscreen</button>
+    <div id="ch-rotate-pill">Rotate horizontally for fullscreen</div>
 
     <script>
     (() => {
@@ -284,11 +284,7 @@ LOADER_MARKUP = r"""
 
             if (rotatePill) {
                 const gameStarted = loader.style.display === "none" || loader.classList.contains("fade-out");
-                const root = document.documentElement;
-                const canFs = Boolean(root.requestFullscreen || root.webkitRequestFullscreen || root.mozRequestFullScreen);
-                const inFs = Boolean(getFullscreenEl());
-                if (gameStarted && isMobile && (vh > vw || (canFs && !inFs))) {
-                    rotatePill.textContent = vh > vw ? "Rotate sideways • Tap for Fullscreen" : "Tap for Fullscreen";
+                if (gameStarted && isMobile && vh > vw) {
                     rotatePill.classList.add("visible");
                 } else {
                     rotatePill.classList.remove("visible");
@@ -346,12 +342,6 @@ LOADER_MARKUP = r"""
             window.addEventListener("touchend", onMobileGesture, { capture: true, passive: true });
             window.addEventListener("pointerup", onMobileGesture, { capture: true, passive: true });
             window.addEventListener("click", onMobileGesture, { capture: true, passive: true });
-            if (rotatePill) {
-                rotatePill.addEventListener("click", (e) => {
-                    e.stopPropagation();
-                    enterFullscreenLandscape();
-                });
-            }
         }
 
         let fatalError = "";
