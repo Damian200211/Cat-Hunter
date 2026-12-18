@@ -1632,6 +1632,39 @@ class TestCatHunterMechanics(unittest.TestCase):
             gf = lvl14.gravity_fields[0]
             self.assertLess(gf.gravity_scale, lvl14.gravity_scale)
 
+    def test_mobile_back_button_exits_settings_and_stage_select(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            game = self._make_game(tmp)
+            self.assertEqual(game.state, "TITLE")
+
+            # Open Settings from Title and tap top-right < BACK while listening
+            game._open_settings("TITLE")
+            game.settings_listening = True
+            game.render()
+            back_rect = game._settings_back_rect()
+            game._handle_tap((back_rect.centerx, back_rect.centery))
+            self.assertEqual(game.state, "TITLE")
+            self.assertFalse(game.settings_listening)
+
+            # Open Settings from Paused and tap outside the panel
+            game._open_settings("PAUSED")
+            game._handle_tap((5, 5))
+            self.assertEqual(game.state, "PAUSED")
+
+            # Open Stage Select from Title and tap top-right < BACK
+            game.state = "STAGE_SELECT"
+            game.stage_select_return = "TITLE"
+            game.render()
+            ss_back = game._stage_select_back_rect()
+            game._handle_tap((ss_back.centerx, ss_back.centery))
+            self.assertEqual(game.state, "TITLE")
+
+            # Tap outside Stage Select panel
+            game.state = "STAGE_SELECT"
+            game.stage_select_return = "PAUSED"
+            game._handle_tap((5, 5))
+            self.assertEqual(game.state, "PAUSED")
+
 
 if __name__ == "__main__":
     unittest.main()

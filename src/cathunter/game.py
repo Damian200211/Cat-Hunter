@@ -902,6 +902,14 @@ class Game:
         panel_x = (VIRTUAL_WIDTH - panel_w) // 2
         return panel_x, panel_y, panel_w, panel_h, panel_y + 20, 13
 
+    def _settings_back_rect(self) -> pygame.Rect:
+        panel_x, panel_y, panel_w, _, _, _ = self._settings_layout()
+        return pygame.Rect(panel_x + panel_w - 58, panel_y + 3, 52, 15)
+
+    @staticmethod
+    def _stage_select_back_rect() -> pygame.Rect:
+        return pygame.Rect(388, 16, 54, 18)
+
     def _draw_settings(self) -> None:
         self._draw_background(self.global_time * 10.0, 0.0)
         cx = VIRTUAL_WIDTH // 2
@@ -912,7 +920,11 @@ class Game:
         pygame.draw.rect(panel, COL_DASH_READY, (0, 0, panel_w, panel_h), 2)
         self.canvas.blit(panel, (panel_x, panel_y))
 
-        draw_text_pop(self.canvas, "SETTINGS & ACCESSIBILITY", self.font_md, COL_GOLD, cx, panel_y + 4, shadow_offset=1)
+        draw_text_pop(self.canvas, "SETTINGS & ACCESSIBILITY", self.font_md, COL_GOLD, cx - 18, panel_y + 4, shadow_offset=1)
+        back_rect = self._settings_back_rect()
+        pygame.draw.rect(self.canvas, (52, 26, 40), back_rect)
+        pygame.draw.rect(self.canvas, (255, 118, 132), back_rect, 1)
+        draw_text_outlined(self.canvas, "< BACK", self.font_sm, (255, 240, 244), back_rect.x + 7, back_rect.y + 3, shadow_offset=1)
 
         skin_name = CAT_SKINS.get(self.selected_skin, CAT_SKINS["tuxedo"])["name"]
         rows: list[tuple[str, str]] = [(label, self.settings.format_binding(action)) for action, label in ACTION_LABELS]
@@ -931,17 +943,18 @@ class Game:
         for idx, (label, val) in enumerate(rows):
             ry = start_y + idx * row_h
             selected = idx == self.settings_index
-            if selected:
+            is_back = idx == len(rows) - 1
+            if selected or is_back:
                 hl = pygame.Surface((panel_w - 20, row_h - 1), pygame.SRCALPHA)
-                hl.fill((36, 56, 94, 210))
-                pygame.draw.rect(hl, COL_GOLD, (0, 0, panel_w - 20, row_h - 1), 1)
+                hl.fill((36, 56, 94, 210) if selected else (52, 26, 40, 195))
+                pygame.draw.rect(hl, COL_GOLD if selected else (255, 118, 132), (0, 0, panel_w - 20, row_h - 1), 1)
                 self.canvas.blit(hl, (panel_x + 10, ry))
 
             draw_text_outlined(
                 self.canvas,
-                ("> " if selected else "  ") + label,
+                ("> " if selected else "  ") + ("<-- Back to Menu" if is_back else label),
                 self.font_sm,
-                COL_GOLD if selected else COL_UI_TEXT,
+                COL_GOLD if selected else ((255, 215, 224) if is_back else COL_UI_TEXT),
                 panel_x + 16,
                 ry + 2,
                 shadow_offset=1,
@@ -971,7 +984,11 @@ class Game:
         panel.fill((8, 10, 22, 232))
         pygame.draw.rect(panel, COL_DASH_READY, (0, 0, 420, 244), 2)
         self.canvas.blit(panel, (30, 12))
-        draw_text_pop(self.canvas, "STAGE SELECT (ACTS I - V)", self.font_md, COL_GOLD, cx, 18, shadow_offset=1)
+        draw_text_pop(self.canvas, "STAGE SELECT (ACTS I - V)", self.font_md, COL_GOLD, cx - 18, 18, shadow_offset=1)
+        ss_back = self._stage_select_back_rect()
+        pygame.draw.rect(self.canvas, (52, 26, 40), ss_back)
+        pygame.draw.rect(self.canvas, (255, 118, 132), ss_back, 1)
+        draw_text_outlined(self.canvas, "< BACK", self.font_sm, (255, 240, 244), ss_back.x + 8, ss_back.y + 4, shadow_offset=1)
         for i in range(NUM_LEVELS):
             col_i, row_i = i // 5, i % 5
             bx = 44 + col_i * 134
@@ -1247,7 +1264,13 @@ class Game:
                     self._activate_title_option(opt_id)
                     return
         elif self.state == "SETTINGS":
-            panel_x, _, panel_w, _, start_y, row_h = self._settings_layout()
+            panel_x, panel_y, panel_w, panel_h, start_y, row_h = self._settings_layout()
+            panel_rect = pygame.Rect(panel_x, panel_y, panel_w, panel_h)
+            if self._settings_back_rect().collidepoint(tx, ty) or not panel_rect.collidepoint(tx, ty):
+                self.touch.clear()
+                self.settings_listening = False
+                self.state = self.settings_return_state
+                return
             total_rows = len(ACTION_LABELS) + 7
             for idx in range(total_rows):
                 rect = pygame.Rect(panel_x + 10, start_y + idx * row_h, panel_w - 20, row_h)
@@ -1257,6 +1280,11 @@ class Game:
                     self._activate_settings_row(idx)
                     return
         elif self.state == "STAGE_SELECT":
+            panel_rect = pygame.Rect(30, 12, 420, 244)
+            if self._stage_select_back_rect().collidepoint(tx, ty) or not panel_rect.collidepoint(tx, ty):
+                self.touch.clear()
+                self.state = self.stage_select_return
+                return
             for i in range(NUM_LEVELS):
                 col_i, row_i = i // 5, i % 5
                 rect = pygame.Rect(44 + col_i * 134, 46 + row_i * 34, 126, 28)
