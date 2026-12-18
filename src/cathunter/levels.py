@@ -69,8 +69,8 @@ _RAW_LEVELS: list[dict] = [
         "biome": "sewer",
         "requires_boss_clear": False,
         "hints": [
-            (32, 174, "A/D or Arrows: Move  |  SPACE/Z: Jump"),
-            (250, 140, "X or J: 8-Dir Dash!  Food bowls save!"),
+            (32, 78, "A/D or Arrows: Move  |  SPACE/Z: Jump"),
+            (290, 78, "X or J: 8-Dir Dash!  Food bowls save!"),
         ],
         "moving": [],
         "map": [
@@ -99,8 +99,8 @@ _RAW_LEVELS: list[dict] = [
         "biome": "sewer",
         "requires_boss_clear": False,
         "hints": [
-            (48, 168, "Emerald Crystals refill your mid-air Dash!"),
-            (470, 118, "Acid Spitters lob green globs - dash to slice through!"),
+            (48, 78, "Emerald Crystals refill your mid-air Dash!"),
+            (470, 34, "Acid Spitters lob green globs - dash to slice through!"),
         ],
         "moving": [],
         "map": [
@@ -127,8 +127,8 @@ _RAW_LEVELS: list[dict] = [
         "biome": "sewer",
         "requires_boss_clear": False,
         "hints": [
-            (48, 212, "Wall-jump up shafts or hold SHIFT/K to climb!"),
-            (535, 130, "Spiked Hulks hurt on top - DASH through them!"),
+            (48, 28, "Wall-jump up shafts or hold SHIFT/K to climb!"),
+            (535, 34, "Spiked Hulks hurt on top - DASH through them!"),
         ],
         "moving": [
             (33 * 16, 11 * 16, 40, 8, 38 * 16, 11 * 16, 44.0),
@@ -160,7 +160,7 @@ _RAW_LEVELS: list[dict] = [
         "biome": "city",
         "requires_boss_clear": False,
         "hints": [
-            (48, 174, "Surface reached! Ride lifts and climb the fire escapes."),
+            (48, 78, "Surface reached! Ride lifts and climb the fire escapes."),
         ],
         "moving": [
             (17 * 16, 12 * 16, 36, 8, 17 * 16, 8 * 16, 38.0),
@@ -190,7 +190,7 @@ _RAW_LEVELS: list[dict] = [
         "biome": "city",
         "requires_boss_clear": False,
         "hints": [
-            (52, 172, "Orange ledges crumble fast - chain dashes!"),
+            (52, 78, "Orange ledges crumble fast - chain dashes!"),
         ],
         "moving": [],
         "map": [
@@ -218,7 +218,7 @@ _RAW_LEVELS: list[dict] = [
         "biome": "city",
         "requires_boss_clear": False,
         "hints": [
-            (48, 138, "Watch the sky! Winged Bat-Rats swoop from above."),
+            (48, 78, "Watch the sky! Winged Bat-Rats swoop from above."),
         ],
         "moving": [
             (44 * 16, 11 * 16, 36, 8, 44 * 16, 7 * 16, 42.0),
@@ -248,7 +248,7 @@ _RAW_LEVELS: list[dict] = [
         "biome": "tower",
         "requires_boss_clear": False,
         "hints": [
-            (48, 174, "Bounce on Balloons to rocket upward & refill Dash!"),
+            (48, 78, "Bounce on Balloons to rocket upward & refill Dash!"),
         ],
         "moving": [
             (15 * 16, 12 * 16, 40, 8, 22 * 16, 12 * 16, 50.0),
@@ -278,7 +278,7 @@ _RAW_LEVELS: list[dict] = [
         "biome": "tower",
         "requires_boss_clear": False,
         "hints": [
-            (48, 174, "Cyan Blink Rats flash white before dashing at you!"),
+            (48, 78, "Cyan Blink Rats flash white before dashing at you!"),
         ],
         "moving": [],
         "map": [
@@ -332,7 +332,7 @@ _RAW_LEVELS: list[dict] = [
         "biome": "tower",
         "requires_boss_clear": True,
         "hints": [
-            (48, 176, "Tower Summit Boss! Dash into the Rat King!"),
+            (48, 30, "Tower Summit Boss! Dash into the Rat King!"),
         ],
         "moving": [],
         "map": [
@@ -361,7 +361,7 @@ _RAW_LEVELS: list[dict] = [
         "biome": "clouds",
         "requires_boss_clear": False,
         "hints": [
-            (48, 138, "Celeste Orbs & Balloons launch you up & refill Dash!"),
+            (48, 78, "Celeste Orbs & Balloons launch you up & refill Dash!"),
         ],
         "moving": [
             (37 * 16, 11 * 16, 40, 8, 44 * 16, 11 * 16, 54.0),
@@ -390,7 +390,7 @@ _RAW_LEVELS: list[dict] = [
         "biome": "clouds",
         "requires_boss_clear": False,
         "hints": [
-            (48, 174, "Storm Rats fire twin lightning sparks - jump or dash!"),
+            (48, 78, "Storm Rats fire twin lightning sparks - jump or dash!"),
         ],
         "moving": [],
         "map": [
@@ -444,7 +444,7 @@ _RAW_LEVELS: list[dict] = [
         "biome": "clouds",
         "requires_boss_clear": False,
         "hints": [
-            (48, 174, "The edge of space! Chain Balloons & Orbs to the top!"),
+            (48, 78, "The edge of space! Chain Balloons & Orbs to the top!"),
         ],
         "moving": [
             (44 * 16, 11 * 16, 36, 8, 50 * 16, 11 * 16, 60.0),
@@ -474,8 +474,8 @@ _RAW_LEVELS: list[dict] = [
         "biome": "space",
         "requires_boss_clear": True,
         "hints": [
-            (48, 174, "OUTER SPACE! Use Celeste Orbs & dash through Astro-Rats!"),
-            (860, 174, "FINAL BOSS: Dash into the Cosmic Rat Overlord!"),
+            (48, 78, "OUTER SPACE! Use Celeste Orbs & dash through Astro-Rats!"),
+            (860, 78, "FINAL BOSS: Dash into the Cosmic Rat Overlord!"),
         ],
         "moving": [
             (25 * 16, 11 * 16, 36, 8, 31 * 16, 11 * 16, 58.0),

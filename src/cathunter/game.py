@@ -779,6 +779,11 @@ class Game:
             cx, cy = self.cam_x + shake_x, self.cam_y + shake_y
 
             self._draw_background(cx, cy)
+            banner_rect = (
+                pygame.Rect((VIRTUAL_WIDTH - 336) // 2, 25, 336, 48)
+                if (self.banner_timer > 0.0 and self.state == "PLAYING")
+                else None
+            )
             draw_level_tiles(
                 self.canvas,
                 self.level,
@@ -788,6 +793,7 @@ class Game:
                 cx,
                 cy,
                 self.global_time,
+                hide_hint_rect=banner_rect,
             )
 
             for cb in self.level.crumble_blocks:

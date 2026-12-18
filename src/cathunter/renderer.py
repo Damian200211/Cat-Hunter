@@ -326,6 +326,7 @@ def draw_level_tiles(
     cam_x: float,
     cam_y: float,
     global_time: float,
+    hide_hint_rect: pygame.Rect | None = None,
 ) -> None:
     """Render biome tiles, hazards, hints, cat food bowls, and the exit portal."""
     biome = level.biome
@@ -356,12 +357,15 @@ def draw_level_tiles(
     for hx, hy, text in level.hints:
         sx = int(round(hx - cam_x))
         sy = int(round(hy - cam_y))
-        if -260 < sx < VIRTUAL_WIDTH + 40:
+        if -380 < sx < VIRTUAL_WIDTH + 40:
             tw, th = font_sm.size(text)
-            bg = pygame.Surface((tw + 10, th + 6), pygame.SRCALPHA)
+            box_rect = pygame.Rect(sx - 5, sy - 3, tw + 10, th + 6)
+            if hide_hint_rect is not None and box_rect.colliderect(hide_hint_rect):
+                continue
+            bg = pygame.Surface((box_rect.w, box_rect.h), pygame.SRCALPHA)
             bg.fill((8, 11, 22, 220))
-            pygame.draw.rect(bg, (85, 175, 220, 210), (0, 0, tw + 10, th + 6), 1)
-            canvas.blit(bg, (sx - 5, sy - 3))
+            pygame.draw.rect(bg, (85, 175, 220, 210), (0, 0, box_rect.w, box_rect.h), 1)
+            canvas.blit(bg, (box_rect.x, box_rect.y))
             draw_text_outlined(canvas, text, font_sm, (245, 250, 255), sx, sy, shadow_offset=1)
 
     for i, cp in enumerate(level.checkpoints):

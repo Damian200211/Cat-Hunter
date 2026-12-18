@@ -823,6 +823,31 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertEqual(result.count('id="cathunter-loader"'), 1)
         self.assertEqual(mod.polish_html(result).count('id="cathunter-loader"'), 1)
 
+    def test_level_hints_do_not_cover_platforms_or_each_other(self) -> None:
+        font_sm = Game._make_font(10)
+        for idx in range(NUM_LEVELS):
+            lvl = load_level(idx)
+            obstacles = [pygame.Rect(gx * 16, gy * 16, 16, 16) for gx, gy, ch in lvl.tiles if ch in ("#", "^", "~")]
+            obstacles.extend(pygame.Rect(mp.x, mp.y, mp.w, mp.h) for mp in lvl.moving_platforms)
+            obstacles.extend(pygame.Rect(cb.x, cb.y, cb.w, cb.h) for cb in lvl.crumble_blocks)
+            obstacles.extend(o.rect for o in lvl.bounce_orbs)
+            obstacles.extend(c.rect for c in lvl.crystals)
+            hint_rects: list[pygame.Rect] = []
+            for hx, hy, text in lvl.hints:
+                tw, th = font_sm.size(text)
+                hr = pygame.Rect(int(hx) - 5, int(hy) - 3, tw + 10, th + 6)
+                for obs in obstacles:
+                    self.assertFalse(
+                        hr.colliderect(obs),
+                        f"Level {idx + 1} hint {text!r} overlaps obstacle {obs}",
+                    )
+                for prev in hint_rects:
+                    self.assertFalse(
+                        hr.colliderect(prev),
+                        f"Level {idx + 1} hints overlap each other",
+                    )
+                hint_rects.append(hr)
+
 
 if __name__ == "__main__":
     unittest.main()
