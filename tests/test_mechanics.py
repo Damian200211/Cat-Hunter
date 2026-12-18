@@ -700,6 +700,10 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertIn("CAT HUNTER", result)
         self.assertIn("touch-action: none;", result)
         self.assertIn('id="infobox"', result)
+        # Ensure canvas/infobox are queried inside tickTimer (after full body parses)
+        tick_idx = result.index("setInterval(")
+        self.assertGreater(result.index('document.getElementById("canvas")'), tick_idx)
+        self.assertGreater(result.index('document.getElementById("infobox")'), tick_idx)
         # Idempotent if invoked twice
         self.assertEqual(result.count('id="cathunter-loader"'), 1)
         self.assertEqual(mod.polish_html(result).count('id="cathunter-loader"'), 1)

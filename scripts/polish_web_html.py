@@ -207,10 +207,6 @@ LOADER_MARKUP = r"""
         const hintEl = document.getElementById("ch-hint");
         const actionsEl = document.getElementById("ch-actions");
         const barEl = document.getElementById("ch-bar-fill");
-        const infobox = document.getElementById("infobox");
-        const pgStatus = document.getElementById("status");
-        const pgProgress = document.getElementById("progress");
-        const canvas = document.getElementById("canvas");
 
         if (!loader) return;
         const params = window.location.search + window.location.hash;
@@ -260,11 +256,16 @@ LOADER_MARKUP = r"""
 
         const tickTimer = setInterval(() => {
             hookPythonTerminal();
+            const infobox = document.getElementById("infobox");
+            const pgStatus = document.getElementById("status");
+            const pgProgress = document.getElementById("progress");
+            const canvas = document.getElementById("canvas");
+
             const elapsedSec = Math.floor((Date.now() - startMs) / 1000);
-            const boxHidden = infobox && infobox.style.display === "none";
-            const canvasReady = canvas && canvas.width > 1 && canvas.height > 1;
+            const boxHidden = Boolean(infobox && infobox.style.display === "none");
+            const canvasReady = Boolean(canvas && canvas.width > 1 && canvas.height > 1);
             const pyEnteredLoop = lastPyLine.includes("CH: entering main loop");
-            const gameReady = window.__cathunter_ready === true || (canvasReady && (boxHidden || window.python || pyEnteredLoop));
+            const gameReady = window.__cathunter_ready === true || (canvasReady && (boxHidden || Boolean(window.python) || pyEnteredLoop));
 
             if (pgProgress && Number(pgProgress.max) > 0 && Number(pgProgress.value) > 0) {
                 const realPct = Math.round((Number(pgProgress.value) / Number(pgProgress.max)) * 100);
