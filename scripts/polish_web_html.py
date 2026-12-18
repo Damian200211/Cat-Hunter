@@ -334,14 +334,18 @@ LOADER_MARKUP = r"""
             window.visualViewport.addEventListener("resize", fitCanvas);
         }
         if (isMobile) {
-            const onMobileGesture = () => {
-                if (!getFullscreenEl()) {
-                    enterFullscreenLandscape();
-                }
-            };
-            window.addEventListener("touchend", onMobileGesture, { capture: true, passive: true });
-            window.addEventListener("pointerup", onMobileGesture, { capture: true, passive: true });
-            window.addEventListener("click", onMobileGesture, { capture: true, passive: true });
+            const root = document.documentElement;
+            const canFs = Boolean(root.requestFullscreen || root.webkitRequestFullscreen || root.mozRequestFullScreen);
+            if (canFs) {
+                const onMobileGesture = () => {
+                    if (!getFullscreenEl()) {
+                        enterFullscreenLandscape();
+                    }
+                };
+                window.addEventListener("touchend", onMobileGesture, { capture: true, passive: true });
+                window.addEventListener("pointerup", onMobileGesture, { capture: true, passive: true });
+                window.addEventListener("click", onMobileGesture, { capture: true, passive: true });
+            }
         }
 
         let fatalError = "";

@@ -621,7 +621,7 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertFalse(tc.dash_held)
         self.assertFalse(tc.grab_held)
 
-        # Verify floating D-pad spawns at bottom-left, auto-fades out while held, keeps movement active, and reappears on release
+        # Verify floating D-pad locks & hides immediately on touch-down, keeps movement active, and reappears on release
         tc.handle_event(
             pygame.event.Event(
                 pygame.FINGERDOWN,
@@ -631,6 +631,7 @@ class TestCatHunterMechanics(unittest.TestCase):
             ),
             screen,
         )
+        self.assertEqual(tc.dpad_visibility, 0.0)
         tc.handle_event(
             pygame.event.Event(
                 pygame.FINGERMOTION,
@@ -641,9 +642,7 @@ class TestCatHunterMechanics(unittest.TestCase):
             screen,
         )
         self.assertEqual(tc.move_x, 1)
-        self.assertEqual(tc.dpad_visibility, 1.0)
-        for _ in range(30):
-            tc.update(1 / 60)
+        tc.update(1 / 60)
         self.assertEqual(tc.dpad_visibility, 0.0)
         self.assertEqual(tc.move_x, 1)
         tc.handle_event(pygame.event.Event(pygame.FINGERUP, finger_id=4), screen)

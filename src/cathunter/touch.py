@@ -21,9 +21,7 @@ DPAD_ZONE_MIN_Y = 24.0
 DPAD_DEADZONE_X = 5.0
 DPAD_DEADZONE_Y = 7.0
 DPAD_KNOB_TRAVEL = 39.0
-DPAD_HOLD_HIDE_DELAY = 0.0
-DPAD_FADE_OUT_SPEED = 15.0
-DPAD_FADE_IN_SPEED = 8.0
+DPAD_FADE_IN_SPEED = 10.0
 
 BTN_JUMP = (426, 214, 24)   # cx, cy, visual radius
 BTN_DASH = (372, 226, 21)
@@ -47,7 +45,6 @@ class TouchController:
         self.jump_held: bool = False
         self.dash_held: bool = False
         self.grab_held: bool = False
-        self.dpad_hold_time: float = 0.0
         self.dpad_visibility: float = 1.0
 
     def should_show(self, touch_mode: str) -> bool:
@@ -122,13 +119,11 @@ class TouchController:
     def _start_dpad(self, fid: int, pos: tuple[float, float]) -> None:
         self.dpad_finger_id = fid
         self.dpad_anchor = pos
-        self.dpad_hold_time = 0.0
-        self.dpad_visibility = 1.0
+        self.dpad_visibility = 0.0
 
     def _stop_dpad(self) -> None:
         self.dpad_finger_id = None
         self.dpad_anchor = None
-        self.dpad_hold_time = 0.0
 
     def clear(self) -> None:
         self.active_fingers.clear()
@@ -137,13 +132,10 @@ class TouchController:
         self._recompute_controls()
 
     def update(self, dt: float) -> None:
-        """Fade the movement pad out after sustained hold, and bring it back on release."""
+        """Keep the movement pad hidden while held, and reappear when released."""
         if self.dpad_finger_id is not None:
-            self.dpad_hold_time += dt
-            if self.dpad_hold_time >= DPAD_HOLD_HIDE_DELAY:
-                self.dpad_visibility = max(0.0, self.dpad_visibility - DPAD_FADE_OUT_SPEED * dt)
+            self.dpad_visibility = 0.0
         else:
-            self.dpad_hold_time = 0.0
             self.dpad_visibility = min(1.0, self.dpad_visibility + DPAD_FADE_IN_SPEED * dt)
 
     def _recompute_controls(self) -> None:
