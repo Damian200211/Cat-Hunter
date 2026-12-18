@@ -76,12 +76,7 @@ class Game:
         save_path: Path | None = None,
     ) -> None:
         self.headless = headless
-        if sys.platform == "emscripten":
-            if not pygame.display.get_init():
-                pygame.display.init()
-            if not pygame.font.get_init():
-                pygame.font.init()
-        elif not pygame.get_init():
+        if not pygame.get_init():
             pygame.init()
 
         if headless:
@@ -167,7 +162,11 @@ class Game:
     def _make_font(size: int) -> pygame.font.Font:
         """Load built-in font in Emscripten WASM to avoid OS fontconfig stalls."""
         if sys.platform == "emscripten":
-            return pygame.font.Font(None, max(12, round(size * 1.4)))
+            scaled = max(12, round(size * 1.4))
+            try:
+                return pygame.font.Font(None, scaled)
+            except Exception:
+                return pygame.font.SysFont(None, scaled)
         return pygame.font.SysFont("monospace", size, bold=True)
 
     def _refresh_preview_level(self) -> None:
@@ -1026,6 +1025,7 @@ class Game:
     async def run_async(self) -> None:
         """Asynchronous main loop compatible with desktop Python and browser Pygbag."""
         running = True
+        web_signaled = False
         while running:
             dt = min(0.033, self.clock.tick(FPS) / 1000.0)
             for event in pygame.event.get():
@@ -1035,6 +1035,13 @@ class Game:
             inp = self._gather_input() if self.state == "PLAYING" else InputState()
             self.step(dt, inp)
             self.render()
+            if not web_signaled and sys.platform == "emscripten":
+                web_signaled = True
+                try:
+                    import platform
+                    platform.window.__cathunter_ready = True
+                except Exception:
+                    pass
             await asyncio.sleep(0)
 
         pygame.quit()

@@ -163,7 +163,7 @@ LOADER_STYLE = """
         }
 """
 
-LOADER_MARKUP = """
+LOADER_MARKUP = r"""
     <div id="cathunter-loader" aria-live="polite">
         <div class="ch-card">
             <svg class="ch-mascot" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
@@ -220,6 +220,9 @@ LOADER_MARKUP = """
         }
 
         let fatalError = "";
+        let lastPyLine = "";
+        let hookedVt = false;
+
         window.addEventListener("error", (e) => {
             fatalError = (e && e.message) ? String(e.message) : "Runtime error";
         });
@@ -228,13 +231,39 @@ LOADER_MARKUP = """
             fatalError = msg;
         });
 
+        const hookPythonTerminal = () => {
+            if (hookedVt) return;
+            const vmObj = window.python || window.VM || window.vm;
+            if (!vmObj || !vmObj.vt || !vmObj.vt.xterm) return;
+            hookedVt = true;
+            vmObj.vt.nodup = 0;
+            const origWrite = vmObj.vt.xterm.write.bind(vmObj.vt.xterm);
+            vmObj.vt.xterm.write = (chunk) => {
+                if (typeof chunk === "string") {
+                    const clean = chunk.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").trim();
+                    if (clean) {
+                        lastPyLine = clean.split(/[\r\n]+/).pop() || lastPyLine;
+                        if (/Error|Exception|Traceback/i.test(clean)) {
+                            fatalError = lastPyLine;
+                            console.error("[CatHunter Python]", clean);
+                        } else if (clean.startsWith("CH:")) {
+                            console.log("[CatHunter]", clean);
+                        }
+                    }
+                }
+                return origWrite(chunk);
+            };
+        };
+
         const startMs = Date.now();
         let pct = 12;
 
         const tickTimer = setInterval(() => {
+            hookPythonTerminal();
             const elapsedSec = Math.floor((Date.now() - startMs) / 1000);
             const boxHidden = infobox && infobox.style.display === "none";
             const canvasReady = canvas && canvas.width > 1 && canvas.height > 1;
+            const gameReady = window.__cathunter_ready === true || (canvasReady && (boxHidden || window.python));
 
             if (pgProgress && Number(pgProgress.max) > 0 && Number(pgProgress.value) > 0) {
                 const realPct = Math.round((Number(pgProgress.value) / Number(pgProgress.max)) * 100);
@@ -252,8 +281,8 @@ LOADER_MARKUP = """
                 if (fatalError) {
                     statusEl.textContent = "Error: " + fatalError;
                     if (actionsEl) actionsEl.classList.add("visible");
-                } else if (boxHidden && !canvasReady) {
-                    statusEl.textContent = `Starting game engine... (${elapsedSec}s)`;
+                } else if (boxHidden && !gameReady) {
+                    statusEl.textContent = lastPyLine || `Starting game engine... (${elapsedSec}s)`;
                 } else if (rawInfo && rawInfo !== "Loading, please wait ...") {
                     statusEl.textContent = rawInfo;
                 } else if (rawStatus) {
@@ -261,14 +290,14 @@ LOADER_MARKUP = """
                 }
             }
 
-            if (hintEl && elapsedSec >= 12 && !canvasReady) {
+            if (hintEl && elapsedSec >= 12 && !gameReady) {
                 hintEl.textContent = `Still working (${elapsedSec}s)... compiling WASM & pygame-ce`;
             }
-            if (actionsEl && elapsedSec >= 25 && !canvasReady) {
+            if (actionsEl && elapsedSec >= 25 && !gameReady) {
                 actionsEl.classList.add("visible");
             }
 
-            if (canvasReady && (boxHidden || window.python)) {
+            if (gameReady) {
                 clearInterval(tickTimer);
                 if (barEl) barEl.style.width = "100%";
                 if (statusEl) statusEl.textContent = "Ready!";

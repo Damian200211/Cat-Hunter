@@ -20,7 +20,9 @@ except ModuleNotFoundError:
 
 async def main() -> None:
     """Launch CatHunter inside an async loop compatible with desktop and browser runtimes."""
+    print("CH: initializing game")
     game = Game(headless=False)
+    print("CH: entering main loop")
     await game.run_async()
 
 
