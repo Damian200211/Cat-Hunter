@@ -1049,6 +1049,63 @@ class TestCatHunterMechanics(unittest.TestCase):
         draw_bounce_balloon(surf, 60, 30, True, 0.4)
         draw_celeste_orb(surf, 90, 30, 0.0, 0.4)
 
+    def test_dashing_into_spiked_rats_and_boss_never_hurts_player(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            game = self._make_game(tmp)
+            game.start_new_game()
+            game.banner_timer = 0.0
+
+            # 1. Dashing into a 6-HP spiked boss (rat_king) rebounds safely across follow-up frames
+            boss = MutatedRat(160, 226, kind="rat_king")
+            game.level.rats = [boss]
+            game.level.tiles = []
+            game.level.solid_rects = [pygame.Rect(0, 248, 400, 16)]
+            game.hitstop_timer = 0.0
+            game.player.invuln_timer = 0.0
+            game.player.health = 3
+            game.player.has_dash = True
+            game.player.x = boss.x - game.player.w + 3
+            game.player.y = boss.y + 4
+            game.step(1 / 60, InputState(move_x=1, dash_pressed=True))
+            for _ in range(30):
+                game.step(1 / 60, InputState())
+            self.assertEqual(boss.hp, 5)
+            self.assertEqual(game.player.health, 3)
+
+            # 2. Stacked spiked rats on same tile: both defeated without hurting player
+            game.hitstop_timer = 0.0
+            game.player.invuln_timer = 0.0
+            game.player.combat_invuln_timer = 0.0
+            game.player.health = 3
+            game.player.has_dash = True
+            hulk = MutatedRat(120, 234, kind="hulk")
+            astro = MutatedRat(120, 234, kind="astro_rat")
+            game.level.rats = [hulk, astro]
+            game.player.x = hulk.x - game.player.w + 2
+            game.player.y = hulk.y
+            game.step(1 / 60, InputState(move_x=1, dash_pressed=True))
+            for _ in range(20):
+                game.step(1 / 60, InputState())
+            self.assertFalse(hulk.alive)
+            self.assertFalse(astro.alive)
+            self.assertEqual(game.player.health, 3)
+
+            # 3. Late-dash contact during grace frames still defeats spiked rat cleanly
+            game.hitstop_timer = 0.0
+            game.player.invuln_timer = 0.0
+            game.player.combat_invuln_timer = 0.0
+            game.player.health = 3
+            hulk2 = MutatedRat(120, 234, kind="hulk")
+            game.level.rats = [hulk2]
+            game.player.x = hulk2.x - game.player.w + 2
+            game.player.y = hulk2.y
+            game.player.dash_timer = 0.005
+            game.player.dash_dir = (1.0, 0.0)
+            game.player.vx = 180.0
+            game.step(1 / 60, InputState())
+            self.assertFalse(hulk2.alive)
+            self.assertEqual(game.player.health, 3)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -461,6 +461,8 @@ class Game:
 
     def _update_combat_and_hazards(self, dt: float, solids: list[pygame.Rect]) -> None:
         pr = self.player.rect
+        dash_attack = self.player.can_dash_attack
+        dash_bounced = False
         for rat in self.level.rats:
             rat.update(dt, solids, pr, self.projectiles, on_spit=lambda: self.sound.play("spit"))
             if not rat.alive:
@@ -468,9 +470,15 @@ class Game:
             rr = rat.rect
             if pr.colliderect(rr):
                 stomping = self.player.vy > 10.0 and pr.bottom <= rr.top + 8
-                if self.player.is_dashing:
+                if dash_attack:
                     killed = rat.take_damage(1)
-                    self.player.bounce(DASH_KILL_BOUNCE_Y, refill=True)
+                    self.player.grant_combat_invuln(0.50)
+                    if not dash_bounced:
+                        dash_bounced = True
+                        self.player.bounce(DASH_KILL_BOUNCE_Y, refill=True)
+                        if not killed:
+                            rebound = -1 if pr.centerx < rr.centerx else 1
+                            self.player.vx = rebound * 165.0
                     if killed:
                         self._handle_rat_defeat(rat)
                     else:
@@ -483,7 +491,7 @@ class Game:
                     self.player.bounce(BOUNCE_SPEED_Y, refill=True)
                     if killed:
                         self._handle_rat_defeat(rat)
-                else:
+                elif self.player.combat_invuln_timer <= 0.0:
                     knock = -1 if pr.centerx < rr.centerx else 1
                     self._damage_player(knock_dir=knock, hazard_reset=False)
 
@@ -496,8 +504,11 @@ class Game:
                 self._spawn_burst(proj.x, proj.y, COL_RAT_MUTANT, 4)
                 continue
             if prect.colliderect(pr):
-                if self.player.is_dashing:
+                if dash_attack or self.player.is_dashing:
                     self._spawn_burst(proj.x, proj.y, COL_DASH_READY, 5)
+                    continue
+                if self.player.combat_invuln_timer > 0.0:
+                    next_proj.append(proj)
                     continue
                 knock = -1 if pr.centerx < proj.x else 1
                 self._damage_player(knock_dir=knock, hazard_reset=False)

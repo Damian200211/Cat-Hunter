@@ -525,6 +525,9 @@ class MutatedRat:
         projectiles: list[Projectile],
         on_spit: callable | None,
     ) -> None:
+        if self.invuln_timer > 0.0:
+            self.vx = 0.0
+            return
         is_overlord = self.kind == "rat_overlord"
         enraged = is_overlord and self.hp <= 3
         self.action_timer -= dt
@@ -822,6 +825,7 @@ class Player:
         self.wall_jump_lock_timer = 0.0
         self.has_dash = True
         self.dash_timer = 0.0
+        self.dash_grace_timer = 0.0
         self.dash_cooldown_timer = 0.0
         self.dash_dir = (1.0, 0.0)
         self.stamina = MAX_STAMINA
@@ -829,6 +833,7 @@ class Player:
         # Combat & visual polish
         self.health = MAX_HEALTH
         self.invuln_timer = 0.0
+        self.combat_invuln_timer = 0.0
         self.dead = False
         self.anim_time = 0.0
         self.squash_x = 1.0
@@ -846,6 +851,15 @@ class Player:
     def is_dashing(self) -> bool:
         return self.dash_timer > 0.0
 
+    @property
+    def can_dash_attack(self) -> bool:
+        """True while actively dashing or within brief end-of-dash grace frames."""
+        return self.dash_timer > 0.0 or self.dash_grace_timer > 0.0
+
+    def grant_combat_invuln(self, duration: float = 0.35) -> None:
+        """Grant silent enemy/projectile i-frames after a clean dash strike."""
+        self.combat_invuln_timer = max(self.combat_invuln_timer, duration)
+
     def reset_at_spawn(self, full_heal: bool = False) -> None:
         self.x = self.spawn_x
         self.y = self.spawn_y
@@ -853,6 +867,8 @@ class Player:
         self.vy = 0.0
         self.has_dash = True
         self.dash_timer = 0.0
+        self.dash_grace_timer = 0.0
+        self.combat_invuln_timer = 0.0
         self.stamina = MAX_STAMINA
         self.coyote_timer = 0.0
         self.jump_buffer_timer = 0.0
@@ -931,6 +947,7 @@ class Player:
 
         self.has_dash = False
         self.dash_timer = DASH_DURATION
+        self.dash_grace_timer = 0.0
         self.dash_cooldown_timer = DASH_COOLDOWN
         self.dash_dir = (dx, dy)
         self.vx = dx * DASH_SPEED
@@ -1030,6 +1047,10 @@ class Player:
 
         if self.invuln_timer > 0.0:
             self.invuln_timer = max(0.0, self.invuln_timer - dt)
+        if self.combat_invuln_timer > 0.0:
+            self.combat_invuln_timer = max(0.0, self.combat_invuln_timer - dt)
+        if self.dash_grace_timer > 0.0:
+            self.dash_grace_timer = max(0.0, self.dash_grace_timer - dt)
         if self.dash_cooldown_timer > 0.0:
             self.dash_cooldown_timer = max(0.0, self.dash_cooldown_timer - dt)
         if self.wall_jump_lock_timer > 0.0:
@@ -1092,6 +1113,7 @@ class Player:
                 )
             if self.dash_timer <= 0.0:
                 self.dash_timer = 0.0
+                self.dash_grace_timer = 0.05
                 # End-of-dash momentum cap (Celeste preserves clean horizontal momentum, trims upward burst)
                 if self.dash_dir[1] < 0.0:
                     self.vy = max(self.vy, -DASH_END_SPEED * 0.75)
@@ -1267,6 +1289,7 @@ class Player:
     def bounce(self, speed_y: float = BOUNCE_SPEED_Y, refill: bool = True) -> None:
         self.vy = speed_y
         self.dash_timer = 0.0
+        self.dash_grace_timer = 0.0
         self.coyote_timer = 0.0
         self.bounce_launch_protect = True
         self.squash_x = 0.72
@@ -1281,6 +1304,7 @@ class Player:
         self.health -= amount
         self.invuln_timer = INVULN_TIME
         self.dash_timer = 0.0
+        self.dash_grace_timer = 0.0
         self.climbing = False
         self.vy = -145.0
         if knock_dir != 0:
