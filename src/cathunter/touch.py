@@ -15,12 +15,12 @@ from cathunter.constants import (
 
 
 DPAD_CENTER = (92, 174)
-DPAD_RADIUS = 63
+DPAD_RADIUS = 72
 DPAD_ZONE_MAX_X = 236.0
 DPAD_ZONE_MIN_Y = 24.0
 DPAD_DEADZONE_X = 5.0
 DPAD_DEADZONE_Y = 7.0
-DPAD_KNOB_TRAVEL = 34.0
+DPAD_KNOB_TRAVEL = 39.0
 DPAD_HOLD_HIDE_DELAY = 0.0
 DPAD_FADE_OUT_SPEED = 15.0
 DPAD_FADE_IN_SPEED = 8.0
@@ -192,15 +192,15 @@ class TouchController:
             cx, cy = int(round(anchor[0])), int(round(anchor[1]))
             pygame.draw.circle(overlay, (14, 18, 34, int(round(115 * vis))), (cx, cy), DPAD_RADIUS)
             pygame.draw.circle(overlay, (150, 190, 235, int(round(165 * vis))), (cx, cy), DPAD_RADIUS, 2)
-            for ox, oy in ((-36, 0), (36, 0), (0, -36), (0, 36)):
-                pygame.draw.circle(overlay, (190, 215, 245, int(round(115 * vis))), (cx + ox, cy + oy), 6)
+            for ox, oy in ((-41, 0), (41, 0), (0, -41), (0, 41)):
+                pygame.draw.circle(overlay, (190, 215, 245, int(round(115 * vis))), (cx + ox, cy + oy), 7)
             knob_pos = (
                 (int(round(self.dpad_knob[0])), int(round(self.dpad_knob[1])))
                 if self.dpad_knob is not None
                 else (cx, cy)
             )
             knob_base = (*COL_DASH_READY, int(round(195 * vis))) if self.dpad_knob is not None else (210, 225, 245, int(round(135 * vis)))
-            pygame.draw.circle(overlay, knob_base, knob_pos, 18)
+            pygame.draw.circle(overlay, knob_base, knob_pos, 21)
 
         # Action Buttons: JUMP, DASH, CLIMB
         buttons = [
