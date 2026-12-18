@@ -13,6 +13,7 @@ from cathunter.constants import (
     BITE_BOUNCE_Y,
     BIOME_STYLES,
     BOUNCE_SPEED_Y,
+    CAT_SKINS,
     COL_CAT_PINK,
     COL_CAT_WHITE,
     COL_DASH_READY,
@@ -22,6 +23,8 @@ from cathunter.constants import (
     COL_RAT_SPINE,
     COL_UI_TEXT,
     FPS,
+    MAX_HEALTH,
+    SLAM_BOUNCE_Y,
     VIRTUAL_HEIGHT,
     VIRTUAL_WIDTH,
     WINDOW_HEIGHT,
@@ -102,18 +105,26 @@ class Game:
         self.font_md = self._make_font(14)
         self.font_lg = self._make_font(22)
 
-        self.state = "TITLE"  # TITLE | SETTINGS | PLAYING | PAUSED | LEVEL_TRANSITION | VICTORY
+        self.state = "TITLE"  # TITLE | SETTINGS | STAGE_SELECT | PLAYING | PAUSED | LEVEL_TRANSITION | VICTORY
         self.title_menu_index = 0
         self.confirm_delete_save = False
         self.pause_menu_index = 0
+        self.stage_select_index = self.saved_run.level_index if self.saved_run else 0
+        self.stage_select_return = "TITLE"
         self.settings_index = 0
         self.settings_listening = False
         self.settings_return_state = "TITLE"
         self.level_index = 0
+        self.unlocked_level = self.saved_run.unlocked_level if self.saved_run else 0
+        self.cleared_levels: set[int] = set(self.saved_run.cleared_levels) if self.saved_run else set()
+        self.best_times: dict[str, float] = dict(self.saved_run.best_times) if self.saved_run else {}
+        self.selected_skin = self.saved_run.selected_skin if self.saved_run else "tuxedo"
+        self.stage_timer = 0.0
         self.level: LevelData = load_level(0)
         self._preview_level: LevelData = load_level(self.saved_run.level_index if self.saved_run else 0)
         self.solid_tile_coords: set[tuple[int, int]] = {(gx, gy) for gx, gy, ch in self.level.tiles if ch == "#"}
         self.player = Player(*self.level.player_spawn)
+        self.player.skin = self.selected_skin
 
         self.particles: list[Particle] = []
         self.afterimages: list[DashAfterimage] = []
@@ -184,14 +195,39 @@ class Game:
         idx = self.saved_run.level_index if self.saved_run is not None else 0
         self._preview_level = load_level(idx)
 
+    def _skin_unlocked(self, skin_id: str) -> bool:
+        if skin_id == "tuxedo":
+            return True
+        if skin_id == "tabby":
+            return 2 in self.cleared_levels or self.unlocked_level >= 3
+        if skin_id == "neon":
+            return 8 in self.cleared_levels or self.unlocked_level >= 9
+        if skin_id == "cosmic":
+            return 14 in self.cleared_levels or len(self.collected_fish_ids) >= 10
+        return False
+
+    def _cycle_skin(self) -> None:
+        order = [k for k in CAT_SKINS if self._skin_unlocked(k)]
+        if not order:
+            order = ["tuxedo"]
+        cur = order.index(self.selected_skin) if self.selected_skin in order else 0
+        self.selected_skin = order[(cur + 1) % len(order)]
+        self.player.skin = self.selected_skin
+        self._write_save()
+
     def _write_save(self, level_index: int | None = None) -> None:
         idx = self.level_index if level_index is None else level_index
+        self.unlocked_level = max(self.unlocked_level, idx)
         data = SaveData(
             level_index=idx,
             collected_fish_ids=sorted(self.collected_fish_ids),
             run_time=self.run_time,
             deaths=self.deaths,
             rats_hunted=self.rats_hunted,
+            unlocked_level=self.unlocked_level,
+            cleared_levels=sorted(self.cleared_levels),
+            best_times=dict(self.best_times),
+            selected_skin=self.selected_skin,
         )
         self.save_manager.save(data)
         self.saved_run = data
@@ -200,6 +236,11 @@ class Game:
     def _delete_save(self) -> None:
         self.save_manager.delete()
         self.saved_run = None
+        self.unlocked_level = 0
+        self.cleared_levels.clear()
+        self.best_times.clear()
+        self.selected_skin = "tuxedo"
+        self.player.skin = "tuxedo"
         self.confirm_delete_save = False
         self.title_menu_index = 0
         self._refresh_preview_level()
@@ -256,6 +297,10 @@ class Game:
             if col.id in self.collected_fish_ids:
                 col.collected = True
         self.player = Player(*self.level.player_spawn)
+        self.player.skin = self.selected_skin
+        self.player.max_health = 5 if self.settings.assist_mode else MAX_HEALTH
+        self.player.health = self.player.max_health
+        self.stage_timer = 0.0
         self.activated_checkpoints.clear()
         self.particles.clear()
         self.afterimages.clear()
@@ -470,9 +515,26 @@ class Game:
                     self.floating_texts.append(FloatingText(col.x - 16, col.y - 10, "+1 FISH TREAT!", COL_GOLD))
                     self._write_save()
 
+    def _emperor_boss(self):
+        return next((r for r in self.level.rats if r.alive and r.kind == "rat_overlord"), None)
+
+    def _active_one_ways(self) -> list[pygame.Rect]:
+        ways = list(self.level.one_way_rects)
+        boss = self._emperor_boss()
+        if boss is not None and boss.boss_phase >= 2:
+            ways.extend(
+                [
+                    pygame.Rect(61 * 16, 9 * 16, 48, 5),
+                    pygame.Rect(68 * 16, 8 * 16, 48, 5),
+                    pygame.Rect(75 * 16, 9 * 16, 48, 5),
+                ]
+            )
+        return ways
+
     def _update_combat_and_hazards(self, dt: float, solids: list[pygame.Rect]) -> None:
         pr = self.player.rect
         bite_active = self.player.is_biting
+        slam_active = self.player.is_slamming
         bite_box = self.player.bite_rect
         bite_rebounded = False
         for rat in self.level.rats:
@@ -480,12 +542,15 @@ class Game:
             if not rat.alive:
                 continue
             rr = rat.rect
-            if bite_active and bite_box.colliderect(rr):
+            if (bite_active and bite_box.colliderect(rr)) or (slam_active and pr.colliderect(rr)):
                 self.player.grant_combat_invuln(0.45)
                 if rat.invuln_timer > 0.0:
                     continue
                 killed = rat.take_damage(1)
-                if not bite_rebounded and not killed:
+                if slam_active and not bite_rebounded:
+                    bite_rebounded = True
+                    self.player.bounce(SLAM_BOUNCE_Y, refill=True)
+                elif not bite_rebounded and not killed:
                     bite_rebounded = True
                     rebound = -1 if pr.centerx < rr.centerx else 1
                     self.player.vx = rebound * 145.0
@@ -532,25 +597,30 @@ class Game:
             next_proj.append(proj)
         self.projectiles = next_proj
 
+        for ls in self.level.lasers:
+            if ls.state == "active" and pr.colliderect(ls.rect):
+                self._damage_player(hazard_reset=True)
+                return
+
         for hazard in (*self.level.spikes, *self.level.acid_rects):
             if pr.colliderect(hazard):
                 self._damage_player(hazard_reset=True)
                 break
 
-    def _update_camera(self, dt: float) -> None:
+    def _update_camera(self, dt: float, climb_aim_y: int = 0) -> None:
         look_x = self.player.facing * 26.0 + max(-22.0, min(22.0, self.player.vx * 0.16))
+        climb_look_y = climb_aim_y * 28.0 if self.player.climbing else 0.0
         target_cx = self.player.x + self.player.w / 2 + look_x - VIRTUAL_WIDTH / 2
-        ideal_cy = self.player.y + self.player.h / 2 - VIRTUAL_HEIGHT / 2
+        ideal_cy = self.player.y + self.player.h / 2 + climb_look_y - VIRTUAL_HEIGHT / 2
         max_cx = max(0.0, float(self.level.width - VIRTUAL_WIDTH))
         max_cy = max(0.0, float(self.level.height - VIRTUAL_HEIGHT))
         target_cx = max(0.0, min(max_cx, target_cx))
         ideal_cy = max(0.0, min(max_cy, ideal_cy))
         self.cam_x += (target_cx - self.cam_x) * min(1.0, dt * 7.5)
 
-        # Vertical deadzone + damping so small hops do not jerk the camera
         dy = ideal_cy - self.cam_y
         deadzone_y = 24.0
-        if self.player.on_ground:
+        if self.player.on_ground or self.player.climbing:
             self.cam_y += dy * min(1.0, dt * 5.5)
         elif abs(dy) > deadzone_y:
             edge_dy = dy - math.copysign(deadzone_y, dy)
@@ -574,6 +644,7 @@ class Game:
 
         self.touch.update(dt)
         self.run_time += dt
+        self.stage_timer += dt
         if self.banner_timer > 0.0:
             self.banner_timer = max(0.0, self.banner_timer - dt)
         if self.shake_mag > 0.0:
@@ -602,6 +673,13 @@ class Game:
                 self.player.x += mp.dx
                 self.player.y += mp.dy
 
+        for wz in self.level.winds:
+            wz.update(dt)
+        for cv in self.level.conveyors:
+            cv.update(dt)
+        for ls in self.level.lasers:
+            ls.update(dt)
+
         pr = self.player.rect
         foot_probe = pygame.Rect(pr.left + 1, pr.bottom, pr.width - 2, 2)
         side_probe = pygame.Rect(pr.left - 2, pr.top + 2, pr.width + 4, pr.height - 4)
@@ -610,14 +688,32 @@ class Game:
                 cb.trigger()
             cb.update(dt)
 
+        wx, wy = 0.0, 0.0
+        for wz in self.level.winds:
+            if pr.colliderect(wz.rect):
+                wx += wz.force_x
+                wy += wz.force_y
+        conv_vx = 0.0
+        for cv in self.level.conveyors:
+            if foot_probe.colliderect(cv.rect):
+                conv_vx += cv.speed_x
+
+        boss = self._emperor_boss()
+        grav_scale = min(self.level.gravity_scale, 0.65) if (boss is not None and boss.boss_phase == 2) else self.level.gravity_scale
         solids = self._active_solids()
+        solids.extend(cv.rect for cv in self.level.conveyors)
+        one_ways = self._active_one_ways()
         events = self.player.update(
             dt,
             inp,
             solids,
             self.particles,
             self.afterimages,
-            one_ways=self.level.one_way_rects,
+            one_ways=one_ways,
+            gravity_scale=grav_scale,
+            wind_force=(wx, wy),
+            conveyor_vx=conv_vx,
+            max_stamina_mult=1.5 if self.settings.assist_mode else 1.0,
         )
         for ev_name in ("jump", "walljump", "dash", "bite"):
             if events.get(ev_name):
@@ -641,15 +737,22 @@ class Game:
         )
         if self.level.exit_rect and not boss_alive and self.player.rect.colliderect(self.level.exit_rect):
             self.sound.play("win")
+            self.cleared_levels.add(self.level_index)
+            key = str(self.level_index)
+            prev_best = self.best_times.get(key)
+            if prev_best is None or self.stage_timer < prev_best:
+                self.best_times[key] = self.stage_timer
+            self.unlocked_level = max(self.unlocked_level, min(NUM_LEVELS - 1, self.level_index + 1))
             if self.level_index + 1 < NUM_LEVELS:
                 self._begin_level_transition(self.level_index + 1)
             else:
+                self._write_save(self.level_index)
                 self.state = "VICTORY"
 
-        self._update_camera(dt)
+        self._update_camera(dt, climb_aim_y=inp.move_y)
 
     def _draw_background(self, cam_x: float, cam_y: float) -> None:
-        in_menu = self.state in ("TITLE", "SETTINGS")
+        in_menu = self.state in ("TITLE", "SETTINGS", "STAGE_SELECT")
         biome = self._preview_level.biome if in_menu else self.level.biome
         alt = self._preview_level.altitude if in_menu else self.level.altitude
         lvl_idx = self._preview_level.index if in_menu else self.level_index
@@ -694,7 +797,7 @@ class Game:
         else:
             cat_x, cat_facing, cat_state = 302.0, -1, "idle"
 
-        draw_tuxedo_cat(self.canvas, cat_x, cat_y, cat_facing, True, cat_state, self.global_time)
+        draw_tuxedo_cat(self.canvas, cat_x, cat_y, cat_facing, True, cat_state, self.global_time, skin=self.selected_skin)
 
         if cat_state == "sleep":
             sleep_elapsed = cycle - 8.6
@@ -759,9 +862,9 @@ class Game:
 
     @staticmethod
     def _settings_layout() -> tuple[int, int, int, int, int, int]:
-        panel_w, panel_h, panel_y = 372, 258, 6
+        panel_w, panel_h, panel_y = 372, 262, 4
         panel_x = (VIRTUAL_WIDTH - panel_w) // 2
-        return panel_x, panel_y, panel_w, panel_h, panel_y + 24, 15
+        return panel_x, panel_y, panel_w, panel_h, panel_y + 20, 13
 
     def _draw_settings(self) -> None:
         self._draw_background(self.global_time * 10.0, 0.0)
@@ -773,14 +876,18 @@ class Game:
         pygame.draw.rect(panel, COL_DASH_READY, (0, 0, panel_w, panel_h), 2)
         self.canvas.blit(panel, (panel_x, panel_y))
 
-        draw_text_pop(self.canvas, "SETTINGS - KEYBINDS", self.font_md, COL_GOLD, cx, panel_y + 5, shadow_offset=1)
+        draw_text_pop(self.canvas, "SETTINGS & ACCESSIBILITY", self.font_md, COL_GOLD, cx, panel_y + 4, shadow_offset=1)
 
+        skin_name = CAT_SKINS.get(self.selected_skin, CAT_SKINS["tuxedo"])["name"]
         rows: list[tuple[str, str]] = [(label, self.settings.format_binding(action)) for action, label in ACTION_LABELS]
         rows.extend(
             [
                 ("Sound Effects", "OFF" if self.settings.muted else "ON"),
                 ("Touch Controls", self.settings.touch_mode.upper()),
                 ("Reset to Defaults", ""),
+                ("Cat Skin", skin_name),
+                ("Screen Shake", self.settings.screen_shake.upper()),
+                ("Assist Mode (5 HP)", "ON" if self.settings.assist_mode else "OFF"),
                 ("Back", ""),
             ]
         )
@@ -821,14 +928,44 @@ class Game:
 
         draw_text_pop(self.canvas, "ENTER/TAP: Change   ESC: Cancel / Back", self.font_sm, (215, 232, 255), cx, panel_y + panel_h - 15, shadow_offset=1)
 
+    def _draw_stage_select(self) -> None:
+        self._draw_background(self.global_time * 10.0, 0.0)
+        cx = VIRTUAL_WIDTH // 2
+        panel = pygame.Surface((420, 244), pygame.SRCALPHA)
+        panel.fill((8, 10, 22, 232))
+        pygame.draw.rect(panel, COL_DASH_READY, (0, 0, 420, 244), 2)
+        self.canvas.blit(panel, (30, 12))
+        draw_text_pop(self.canvas, "STAGE SELECT (ACTS I - V)", self.font_md, COL_GOLD, cx, 18, shadow_offset=1)
+        for i in range(NUM_LEVELS):
+            col_i, row_i = i // 5, i % 5
+            bx = 44 + col_i * 134
+            by = 46 + row_i * 34
+            unlocked = i <= self.unlocked_level
+            selected = i == self.stage_select_index
+            box = pygame.Surface((126, 28), pygame.SRCALPHA)
+            box.fill((28, 44, 82, 235) if selected else (14, 18, 36, 210))
+            border = COL_GOLD if selected else (COL_DASH_READY if unlocked else (70, 74, 96))
+            pygame.draw.rect(box, border, (0, 0, 126, 28), 2 if selected else 1)
+            self.canvas.blit(box, (bx, by))
+            tag = f"{i + 1}. {'CLEARED' if i in self.cleared_levels else ('OPEN' if unlocked else 'LOCKED')}"
+            draw_text_outlined(self.canvas, tag, self.font_sm, COL_GOLD if selected else (COL_UI_TEXT if unlocked else (120, 128, 148)), bx + 6, by + 4, shadow_offset=1)
+            best = self.best_times.get(str(i))
+            sub = f"BEST {best:.1f}s" if best else load_level(i).name.split(".", 1)[-1].strip()[:15]
+            draw_text_outlined(self.canvas, sub, self.font_sm, (175, 220, 250) if unlocked else (95, 102, 120), bx + 6, by + 15, shadow_offset=1)
+        draw_text_pop(self.canvas, "ARROWS/TAP: Pick Stage   ENTER: Play   ESC: Back", self.font_sm, (215, 232, 255), cx, 232, shadow_offset=1)
+
     def render(self) -> None:
         if self.state == "TITLE":
             self._draw_title()
         elif self.state == "SETTINGS":
             self._draw_settings()
+        elif self.state == "STAGE_SELECT":
+            self._draw_stage_select()
         else:
-            shake_x = random.uniform(-self.shake_mag, self.shake_mag) if self.shake_mag > 0.2 else 0.0
-            shake_y = random.uniform(-self.shake_mag, self.shake_mag) if self.shake_mag > 0.2 else 0.0
+            shake_scale = {"full": 1.0, "reduced": 0.4, "off": 0.0}.get(self.settings.screen_shake, 1.0)
+            eff_shake = self.shake_mag * shake_scale
+            shake_x = random.uniform(-eff_shake, eff_shake) if eff_shake > 0.2 else 0.0
+            shake_y = random.uniform(-eff_shake, eff_shake) if eff_shake > 0.2 else 0.0
             cx, cy = self.cam_x + shake_x, self.cam_y + shake_y
 
             self._draw_background(cx, cy)
@@ -849,9 +986,20 @@ class Game:
                 hide_hint_rect=banner_rect,
             )
 
+            boss = self._emperor_boss()
+            if boss is not None and boss.boss_phase >= 2:
+                for ow in self._active_one_ways():
+                    if ow not in self.level.one_way_rects:
+                        rx, ry = int(round(ow.x - cx)), int(round(ow.y - cy))
+                        pygame.draw.rect(self.canvas, COL_RAT_PLASMA, (rx, ry, ow.w, ow.h))
+                        pygame.draw.line(self.canvas, (235, 250, 255), (rx, ry), (rx + ow.w - 1, ry), 1)
+
             for cb in self.level.crumble_blocks:
                 cb.draw(self.canvas, cx, cy, biome=self.level.biome)
             for entity_list in (
+                self.level.winds,
+                self.level.conveyors,
+                self.level.lasers,
                 self.level.moving_platforms,
                 self.level.crystals,
                 self.level.bounce_orbs,
@@ -896,6 +1044,7 @@ class Game:
                         ("Restart Stage (R)", COL_UI_TEXT),
                         (f"Sound Effects: {sfx_label} (M)", COL_GOLD),
                         ("Save & Quit to Title (Q)", COL_CAT_WHITE),
+                        ("Stage Select (1-15)", (170, 230, 255)),
                     ],
                     selected_idx=self.pause_menu_index,
                     button_mode=True,
@@ -984,12 +1133,23 @@ class Game:
         elif idx == num_actions + 2:
             self.settings.reset_defaults()
             self.sound.play("checkpoint")
+        elif idx == num_actions + 3:
+            self._cycle_skin()
+            self.sound.play("crystal")
+        elif idx == num_actions + 4:
+            self.settings.cycle_screen_shake()
+            self.sound.play("jump")
+        elif idx == num_actions + 5:
+            self.settings.toggle_assist_mode()
+            self.player.max_health = 5 if self.settings.assist_mode else MAX_HEALTH
+            self.player.health = min(self.player.max_health, self.player.health)
+            self.sound.play("checkpoint")
         else:
             self.state = self.settings_return_state
 
     def _handle_settings_key(self, key: int) -> None:
         num_actions = len(ACTION_LABELS)
-        total_rows = num_actions + 4
+        total_rows = num_actions + 7
         if self.settings_listening:
             if key != pygame.K_ESCAPE:
                 action, _ = ACTION_LABELS[self.settings_index]
@@ -1023,13 +1183,23 @@ class Game:
                     return
         elif self.state == "SETTINGS":
             panel_x, _, panel_w, _, start_y, row_h = self._settings_layout()
-            total_rows = len(ACTION_LABELS) + 4
+            total_rows = len(ACTION_LABELS) + 7
             for idx in range(total_rows):
                 rect = pygame.Rect(panel_x + 10, start_y + idx * row_h, panel_w - 20, row_h)
                 if rect.collidepoint(tx, ty):
                     self.settings_index = idx
                     self.settings_listening = False
                     self._activate_settings_row(idx)
+                    return
+        elif self.state == "STAGE_SELECT":
+            for i in range(NUM_LEVELS):
+                col_i, row_i = i // 5, i % 5
+                rect = pygame.Rect(44 + col_i * 134, 46 + row_i * 34, 126, 28)
+                if rect.collidepoint(tx, ty):
+                    self.stage_select_index = i
+                    if i <= self.unlocked_level:
+                        self.load_stage(i)
+                        self.state = "PLAYING"
                     return
         elif self.state == "PLAYING" and self.touch.should_show(self.settings.touch_mode):
             if RECT_PAUSE.collidepoint(tx, ty):
@@ -1040,7 +1210,7 @@ class Game:
                 self.touch.clear()
                 self.restart_current_stage()
         elif self.state == "PAUSED":
-            for idx in range(5):
+            for idx in range(6):
                 if overlay_button_rect(idx).collidepoint(tx, ty):
                     self.pause_menu_index = idx
                     self._activate_pause_option(idx)
@@ -1065,6 +1235,10 @@ class Game:
             self.title_menu_index = 0
             self.confirm_delete_save = False
             self.state = "TITLE"
+        elif idx == 5:
+            self.stage_select_index = self.level_index
+            self.stage_select_return = "PAUSED"
+            self.state = "STAGE_SELECT"
 
     def handle_event(self, event: pygame.event.Event) -> bool:
         """Handle a single pygame event. Returns False if the game should quit."""
@@ -1085,9 +1259,28 @@ class Game:
             return True
 
         if self.state == "TITLE":
+            if event.key == pygame.K_TAB:
+                self.stage_select_index = min(self.unlocked_level, self.level_index)
+                self.stage_select_return = "TITLE"
+                self.state = "STAGE_SELECT"
+                return True
             return self._handle_title_key(event.key)
         if self.state == "SETTINGS":
             self._handle_settings_key(event.key)
+        elif self.state == "STAGE_SELECT":
+            if event.key == pygame.K_ESCAPE:
+                self.state = self.stage_select_return
+            elif event.key in (pygame.K_UP, pygame.K_w):
+                self.stage_select_index = (self.stage_select_index - 1) % NUM_LEVELS
+            elif event.key in (pygame.K_DOWN, pygame.K_s):
+                self.stage_select_index = (self.stage_select_index + 1) % NUM_LEVELS
+            elif event.key in (pygame.K_LEFT, pygame.K_a):
+                self.stage_select_index = (self.stage_select_index - 5) % NUM_LEVELS
+            elif event.key in (pygame.K_RIGHT, pygame.K_d):
+                self.stage_select_index = (self.stage_select_index + 5) % NUM_LEVELS
+            elif event.key in (pygame.K_RETURN, pygame.K_SPACE) and self.stage_select_index <= self.unlocked_level:
+                self.load_stage(self.stage_select_index)
+                self.state = "PLAYING"
         elif self.state == "PLAYING":
             if self.settings.matches_event_key(event.key, "pause") or event.key == pygame.K_ESCAPE:
                 self.touch.clear()
@@ -1099,9 +1292,9 @@ class Game:
                 self._toggle_mute()
         elif self.state == "PAUSED":
             if event.key == pygame.K_UP:
-                self.pause_menu_index = (self.pause_menu_index - 1) % 5
+                self.pause_menu_index = (self.pause_menu_index - 1) % 6
             elif event.key == pygame.K_DOWN:
-                self.pause_menu_index = (self.pause_menu_index + 1) % 5
+                self.pause_menu_index = (self.pause_menu_index + 1) % 6
             elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
                 self._activate_pause_option(self.pause_menu_index)
             elif self.settings.matches_event_key(event.key, "pause") or event.key in (pygame.K_ESCAPE, pygame.K_p):

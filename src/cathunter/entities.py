@@ -51,6 +51,8 @@ from cathunter.constants import (
     MAX_STAMINA,
     PLAYER_HEIGHT,
     PLAYER_WIDTH,
+    SLAM_BOUNCE_Y,
+    SLAM_SPEED_Y,
     SUPER_JUMP_SPEED_X,
     SUPER_JUMP_SPEED_Y,
     TILE_SIZE,
@@ -182,14 +184,125 @@ class DashCrystal:
                 1,
             )
             return
-        outer = [(sx, sy - 7), (sx + 6, sy), (sx, sy + 7), (sx - 6, sy)]
-        mid = [(sx, sy - 5), (sx + 4, sy), (sx, sy + 5), (sx - 4, sy)]
-        inner = [(sx, sy - 3), (sx + 2, sy), (sx, sy + 3), (sx - 2, sy)]
-        pygame.draw.polygon(surface, (20, 48, 52), outer)
-        pygame.draw.polygon(surface, (42, 215, 175), mid)
-        pygame.draw.polygon(surface, (165, 255, 236), inner)
+        pts = [(sx, sy - 6), (sx + 4, sy), (sx, sy + 6), (sx - 4, sy)]
+        pygame.draw.polygon(surface, (20, 48, 52), [(sx, sy - 7), (sx + 6, sy), (sx, sy + 7), (sx - 6, sy)])
+        pygame.draw.polygon(surface, (42, 215, 175), [(sx, sy - 5), (sx + 4, sy), (sx, sy + 5), (sx - 4, sy)])
+        pygame.draw.polygon(surface, (165, 255, 236), [(sx, sy - 3), (sx + 2, sy), (sx, sy + 3), (sx - 2, sy)])
         surface.set_at((sx - 1, sy - 2), (245, 255, 255))
         surface.set_at((sx, sy - 1), (245, 255, 255))
+
+
+@dataclass
+class WindZone:
+    """Directional air current (Ventilation Tower & Launch Tower)."""
+
+    x: float
+    y: float
+    w: int
+    h: int
+    force_x: float = 0.0
+    force_y: float = -1320.0
+    anim_time: float = 0.0
+
+    @property
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(int(self.x), int(self.y), self.w, self.h)
+
+    def update(self, dt: float) -> None:
+        self.anim_time += dt
+
+    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
+        sx = int(round(self.x - cam_x))
+        sy = int(round(self.y - cam_y))
+        tint = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
+        tint.fill((120, 215, 255, 24))
+        surface.blit(tint, (sx, sy))
+        upward = abs(self.force_y) >= abs(self.force_x)
+        if upward:
+            for lane in range(4, self.w - 2, 10):
+                offset = int((self.anim_time * 95.0 + lane * 7) % max(12, self.h))
+                ly = sy + self.h - offset
+                pygame.draw.line(surface, (185, 240, 255), (sx + lane, ly), (sx + lane, max(sy, ly - 10)), 1)
+        else:
+            step = 1 if self.force_x >= 0 else -1
+            for lane in range(4, self.h - 2, 9):
+                offset = int((self.anim_time * 95.0 + lane * 7) % max(12, self.w))
+                lx = sx + (offset if step > 0 else self.w - offset)
+                pygame.draw.line(surface, (185, 240, 255), (lx, sy + lane), (lx + step * 10, sy + lane), 1)
+
+
+@dataclass
+class ConveyorBelt:
+    """Moving factory/subway conveyor tread carrying grounded entities."""
+
+    x: float
+    y: float
+    w: int
+    h: int = 8
+    speed_x: float = 48.0
+    anim_time: float = 0.0
+
+    @property
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(int(self.x), int(self.y), self.w, self.h)
+
+    def update(self, dt: float) -> None:
+        self.anim_time += dt
+
+    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
+        sx = int(round(self.x - cam_x))
+        sy = int(round(self.y - cam_y))
+        pygame.draw.rect(surface, (46, 50, 62), (sx, sy, self.w, self.h))
+        pygame.draw.rect(surface, (232, 146, 58), (sx + 1, sy + 1, self.w - 2, 3))
+        pygame.draw.rect(surface, (24, 26, 36), (sx, sy, self.w, self.h), 1)
+        shift = int((self.anim_time * self.speed_x) % 8)
+        for tx in range(sx + (shift % 8), sx + self.w - 2, 8):
+            pygame.draw.line(surface, (255, 232, 150), (tx, sy + 2), (tx + 2, sy + 2), 1)
+
+
+@dataclass
+class LaserBarrier:
+    """Telegraphed periodic security laser beam (safe -> telegraph -> active)."""
+
+    x: float
+    y: float
+    w: int
+    h: int
+    cycle: float = 2.4
+    phase: float = 0.0
+    timer: float = 0.0
+
+    def __post_init__(self) -> None:
+        self.timer = self.phase % max(0.5, self.cycle)
+
+    @property
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(int(self.x), int(self.y), self.w, self.h)
+
+    @property
+    def state(self) -> str:
+        t = self.timer % self.cycle
+        if t < self.cycle * 0.42:
+            return "safe"
+        if t < self.cycle * 0.62:
+            return "telegraph"
+        return "active"
+
+    def update(self, dt: float) -> None:
+        self.timer = (self.timer + dt) % self.cycle
+
+    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
+        sx = int(round(self.x - cam_x))
+        sy = int(round(self.y - cam_y))
+        pygame.draw.rect(surface, (70, 78, 98), (sx, sy, self.w, 3))
+        pygame.draw.rect(surface, (70, 78, 98), (sx, sy + self.h - 3, self.w, 3))
+        st = self.state
+        if st == "telegraph":
+            if int(self.timer * 18.0) % 2 == 0:
+                pygame.draw.line(surface, (255, 206, 86), (sx + self.w // 2, sy + 3), (sx + self.w // 2, sy + self.h - 3), 1)
+        elif st == "active":
+            pygame.draw.rect(surface, (255, 58, 92), (sx + max(0, self.w // 2 - 2), sy + 3, min(4, self.w), self.h - 6))
+            pygame.draw.line(surface, (255, 240, 248), (sx + self.w // 2, sy + 3), (sx + self.w // 2, sy + self.h - 3), 1)
 
 
 @dataclass
@@ -443,12 +556,16 @@ class Projectile:
 # (width, height, hp, speed, spiked_top)
 RAT_SPECS: dict[str, tuple[int, int, int, float, bool]] = {
     "stalker": (14, 10, 1, 44.0, False),
+    "aquatic": (14, 11, 1, 48.0, False),
     "spitter": (14, 12, 1, 24.0, False),
     "hulk": (18, 14, 1, 46.0, True),
+    "wall_crawler": (12, 12, 1, 44.0, False),
     "winged": (14, 12, 1, 58.0, False),
     "blink": (14, 11, 1, 42.0, False),
+    "drone_rat": (16, 13, 1, 44.0, True),
     "storm_rat": (16, 13, 1, 26.0, False),
     "astro_rat": (16, 14, 1, 40.0, True),
+    "zero_g": (15, 13, 1, 38.0, False),
     "rat_king": (28, 22, 6, 56.0, True),
     "rat_overlord": (30, 24, 6, 64.0, True),
 }
@@ -533,6 +650,16 @@ class MutatedRat:
             return True
         return False
 
+    @property
+    def boss_phase(self) -> int:
+        if self.kind != "rat_overlord":
+            return 1 if self.hp > 3 else 2
+        if self.hp >= 5:
+            return 1
+        if self.hp >= 3:
+            return 2
+        return 3
+
     def _update_boss_ai(
         self,
         dt: float,
@@ -547,8 +674,13 @@ class MutatedRat:
             self.vx = 0.0
             return
         is_overlord = self.kind == "rat_overlord"
-        enraged = is_overlord and self.hp <= 3
+        phase = self.boss_phase
+        enraged = is_overlord and phase >= 2
         self.action_timer -= dt
+        if is_overlord and phase == 2:
+            # Phase 2: Low-gravity hovering & aerial cosmic spreads
+            target_y = self.home_y - 36.0 + math.sin(self.anim_time * 3.0) * 16.0
+            self.vy = (target_y - self.y) * 3.4
         if self.action_timer <= 0.0:
             self.facing = 1 if dx >= 0 else -1
             roll = random.random()
@@ -557,7 +689,7 @@ class MutatedRat:
                 for spread in spreads:
                     if is_overlord:
                         ang = math.atan2(dy, dx) + spread * 0.24
-                        spd = 178.0 if enraged else 165.0
+                        spd = 185.0 if phase == 3 else (172.0 if phase == 2 else 155.0)
                         projectiles.append(
                             Projectile(
                                 cx + self.facing * 10,
@@ -581,18 +713,19 @@ class MutatedRat:
                         )
                 if on_spit:
                     on_spit()
-                self.action_timer = (1.00 if enraged else 1.25) if is_overlord else 1.45
+                self.action_timer = 0.95 if phase == 3 else ((1.15 if enraged else 1.25) if is_overlord else 1.45)
             elif is_overlord and roll < 0.75:
-                self.vx = self.facing * (215.0 if enraged else 190.0)
-                self.vy = -90.0 if self.on_ground else self.vy
-                self.action_timer = 0.80 if enraged else 0.95
+                self.telegraph_timer = 0.22
+                self.vx = self.facing * (225.0 if phase == 3 else (195.0 if phase == 2 else 175.0))
+                self.vy = -85.0 if (self.on_ground and phase != 2) else self.vy
+                self.action_timer = 0.80 if phase == 3 else 0.95
             else:
-                if self.on_ground:
-                    self.vy = (-225.0 if enraged else -210.0) if is_overlord else -195.0
-                    self.vx = self.facing * ((162.0 if enraged else 142.0) if is_overlord else 128.0)
-                self.action_timer = (0.95 if enraged else 1.15) if is_overlord else 1.25
-        elif self.on_ground:
-            self.vx = self.facing * (self.speed * 1.22 if enraged else self.speed)
+                if self.on_ground or (is_overlord and phase == 2):
+                    self.vy = (-230.0 if phase == 3 else -205.0) if (is_overlord and phase != 2) else (-195.0 if not is_overlord else self.vy)
+                    self.vx = self.facing * ((172.0 if phase == 3 else 142.0) if is_overlord else 128.0)
+                self.action_timer = 0.95 if phase == 3 else (1.15 if is_overlord else 1.25)
+        elif self.on_ground or (is_overlord and phase == 2):
+            self.vx = self.facing * (self.speed * 1.25 if phase == 3 else self.speed)
 
     def _update_ai(
         self,
@@ -666,6 +799,56 @@ class MutatedRat:
                     )
                 if on_spit:
                     on_spit()
+        elif self.kind == "wall_crawler":
+            # Climbs vertically along its anchor column and swoops horizontally on approach
+            self.vx = 0.0
+            if self.vy == 0.0:
+                self.vy = self.speed * 0.75
+            if self.y <= self.home_y - 26.0:
+                self.vy = abs(self.speed * 0.75)
+            elif self.y >= self.home_y + 18.0:
+                self.vy = -abs(self.speed * 0.75)
+            self.facing = 1 if dx >= 0 else -1
+        elif self.kind == "zero_g":
+            self.vx = self.facing * self.speed
+            target_y = self.home_y + math.sin(self.anim_time * 2.4) * 18.0
+            self.vy = (target_y - self.y) * 2.8
+            if self._tick_ranged_fire(dt, dist_x < 220 and abs(dy) < 130, 2.1):
+                mag = max(1.0, math.hypot(dx, dy))
+                projectiles.append(
+                    Projectile(
+                        cx + self.facing * 6,
+                        cy,
+                        (dx / mag) * 140.0,
+                        (dy / mag) * 140.0,
+                        radius=3,
+                        gravity=0.0,
+                        life=2.4,
+                        color=COL_RAT_PLASMA,
+                    )
+                )
+                if on_spit:
+                    on_spit()
+        elif self.kind == "drone_rat":
+            self.vx = self.facing * self.speed
+            in_range = dist_x < 210 and abs(dy) < 110
+            if in_range:
+                self.facing = 1 if dx >= 0 else -1
+            if self._tick_ranged_fire(dt, in_range, 1.95):
+                projectiles.append(
+                    Projectile(
+                        cx + self.facing * 7,
+                        cy - 1,
+                        self.facing * 165.0,
+                        0.0,
+                        radius=3,
+                        gravity=0.0,
+                        life=2.0,
+                        color=(255, 118, 62),
+                    )
+                )
+                if on_spit:
+                    on_spit()
         elif self.kind == "astro_rat":
             self.vx = self.facing * self.speed
             in_range = dist_x < 230 and abs(dy) < 120
@@ -703,14 +886,16 @@ class MutatedRat:
                 self.vx = self.facing * self.speed
 
     def _move_and_collide(self, dt: float, solids: list[pygame.Rect]) -> None:
-        if self.kind != "winged":
+        if self.kind not in ("winged", "wall_crawler", "zero_g") and not (
+            self.kind == "rat_overlord" and self.boss_phase == 2
+        ):
             self.vy = min(MAX_FALL_SPEED, self.vy + GRAVITY * dt)
 
         # Pre-move edge check for standalone rats without predetermined route bounds
         if (
             self.patrol_min_x is None
             and self.on_ground
-            and self.kind not in ("rat_king", "rat_overlord", "winged")
+            and self.kind not in ("rat_king", "rat_overlord", "winged", "wall_crawler", "zero_g")
             and self.vx != 0.0
         ):
             next_x = self.x + self.vx * dt
@@ -848,7 +1033,11 @@ class Player:
         self.dash_dir = (1.0, 0.0)
         self.bite_timer = 0.0
         self.bite_cooldown_timer = 0.0
+        self.slam_timer = 0.0
         self.stamina = MAX_STAMINA
+        self.max_stamina = MAX_STAMINA
+        self.max_health = MAX_HEALTH
+        self.skin = "tuxedo"
 
         # Combat & visual polish
         self.health = MAX_HEALTH
@@ -889,6 +1078,10 @@ class Player:
         return self.bite_timer > 0.0
 
     @property
+    def is_slamming(self) -> bool:
+        return self.slam_timer > 0.0
+
+    @property
     def bite_rect(self) -> pygame.Rect:
         """Forward jaw chomp hitbox extending in front of the cat's snout."""
         bx = int(round(self.x + 2)) if self.facing >= 0 else int(round(self.x - 14))
@@ -908,8 +1101,9 @@ class Player:
         self.dash_grace_timer = 0.0
         self.bite_timer = 0.0
         self.bite_cooldown_timer = 0.0
+        self.slam_timer = 0.0
         self.combat_invuln_timer = 0.0
-        self.stamina = MAX_STAMINA
+        self.stamina = self.max_stamina
         self.coyote_timer = 0.0
         self.jump_buffer_timer = 0.0
         self.bounce_launch_protect = False
@@ -923,15 +1117,15 @@ class Player:
         self.step_fx_timer = 0.0
         self.drop_through_timer = 0.0
         if full_heal:
-            self.health = MAX_HEALTH
+            self.health = self.max_health
             self.invuln_timer = 0.0
         else:
             self.invuln_timer = 0.5
 
     def refill_dash(self) -> bool:
-        changed = (not self.has_dash) or (self.stamina < MAX_STAMINA)
+        changed = (not self.has_dash) or (self.stamina < self.max_stamina)
         self.has_dash = True
-        self.stamina = MAX_STAMINA
+        self.stamina = self.max_stamina
         return changed
 
     def _detect_wall(self, solids: list[pygame.Rect]) -> int:
@@ -986,8 +1180,9 @@ class Player:
         self.bite_timer = BITE_DURATION
         self.bite_cooldown_timer = BITE_COOLDOWN
         if not self.climbing and not self.is_dashing:
-            if abs(self.vx) < 95.0:
-                self.vx = self.facing * 95.0
+            pounce_spd = 135.0 if inp.move_x != 0 else 95.0
+            if abs(self.vx) < pounce_spd:
+                self.vx = self.facing * pounce_spd
         self.squash_x = 1.26
         self.squash_y = 0.80
         events["bite"] = True
@@ -1005,6 +1200,36 @@ class Player:
                     random.choice([COL_CAT_WHITE, COL_CAT_PINK]),
                     size=2,
                     gravity=20.0,
+                )
+            )
+
+    def _start_slam(
+        self,
+        particles: list[Particle],
+        events: dict[str, bool | float],
+    ) -> None:
+        self.slam_timer = 0.45
+        self.bite_cooldown_timer = BITE_COOLDOWN
+        self.dash_timer = 0.0
+        self.dash_grace_timer = 0.0
+        self.climbing = False
+        self.vy = SLAM_SPEED_Y
+        self.vx *= 0.45
+        self.squash_x = 0.72
+        self.squash_y = 1.38
+        events["bite"] = True
+        for _ in range(5):
+            particles.append(
+                Particle(
+                    self.x + self.w / 2 + random.uniform(-4, 4),
+                    self.y + self.h,
+                    random.uniform(-40, 40),
+                    random.uniform(-55, -15),
+                    random.uniform(0.14, 0.24),
+                    0.24,
+                    random.choice([COL_GOLD, COL_CAT_WHITE]),
+                    size=2,
+                    gravity=40.0,
                 )
             )
 
@@ -1117,12 +1342,17 @@ class Player:
         particles: list[Particle],
         afterimages: list[DashAfterimage],
         one_ways: list[pygame.Rect] | None = None,
+        gravity_scale: float = 1.0,
+        wind_force: tuple[float, float] = (0.0, 0.0),
+        conveyor_vx: float = 0.0,
+        max_stamina_mult: float = 1.0,
     ) -> dict[str, bool | float]:
         """Advance player physics by `dt` seconds and return event triggers."""
         events: dict[str, bool | float] = {}
         if self.dead:
             return events
 
+        self.max_stamina = MAX_STAMINA * max(1.0, max_stamina_mult)
         self.anim_time += dt
         if self.land_timer > 0.0:
             self.land_timer = max(0.0, self.land_timer - dt)
@@ -1143,11 +1373,28 @@ class Player:
             self.bite_timer = max(0.0, self.bite_timer - dt)
         if self.bite_cooldown_timer > 0.0:
             self.bite_cooldown_timer = max(0.0, self.bite_cooldown_timer - dt)
+        if self.slam_timer > 0.0:
+            self.slam_timer = max(0.0, self.slam_timer - dt)
         if self.wall_jump_lock_timer > 0.0:
             self.wall_jump_lock_timer = max(0.0, self.wall_jump_lock_timer - dt)
 
+        self.was_on_ground = self.on_ground
+        solid_ground = self._check_on_ground(solids)
+        self.on_ground = solid_ground or self._check_on_ground(solids, one_ways)
+        if self.on_ground:
+            self.slam_timer = 0.0
+            self.coyote_timer = COYOTE_TIME
+            self.stamina = self.max_stamina
+            if not self.is_dashing:
+                self.has_dash = True
+        elif self.coyote_timer > 0.0:
+            self.coyote_timer = max(0.0, self.coyote_timer - dt)
+
         if inp.attack_pressed and self.bite_cooldown_timer <= 0.0:
-            self._start_bite(inp, particles, events)
+            if not self.on_ground and not self.climbing and inp.move_y > 0:
+                self._start_slam(particles, events)
+            else:
+                self._start_bite(inp, particles, events)
 
         # Input buffering
         if inp.jump_pressed:
@@ -1160,9 +1407,6 @@ class Player:
         elif self.dash_buffer_timer > 0.0:
             self.dash_buffer_timer = max(0.0, self.dash_buffer_timer - dt)
 
-        self.was_on_ground = self.on_ground
-        solid_ground = self._check_on_ground(solids)
-        self.on_ground = solid_ground or self._check_on_ground(solids, one_ways)
         if self.on_ground and not solid_ground and inp.move_y > 0 and inp.jump_pressed:
             self.drop_through_timer = 0.16
             self.jump_buffer_timer = 0.0
@@ -1170,14 +1414,6 @@ class Player:
             self.on_ground = False
             self.y += 2.0
         self.wall_dir = self._detect_wall(solids)
-
-        if self.on_ground:
-            self.coyote_timer = COYOTE_TIME
-            self.stamina = MAX_STAMINA
-            if not self.is_dashing:
-                self.has_dash = True
-        elif self.coyote_timer > 0.0:
-            self.coyote_timer = max(0.0, self.coyote_timer - dt)
 
         # Check dash initiation
         if self.dash_buffer_timer > 0.0 and self.has_dash and self.dash_cooldown_timer <= 0.0:
@@ -1277,12 +1513,15 @@ class Player:
                             rate = AIR_ACCEL if inp.move_x != 0 else AIR_DECEL
                             self.vx = _approach(self.vx, target_vx, rate * dt)
 
-                # Asymmetric gravity with Celeste apex hang time & fast-fall
+                # Asymmetric gravity with Celeste apex hang time, low-gravity scaling & fast-fall
                 if not self.on_ground:
-                    grav = GRAVITY * FALL_GRAVITY_MULTIPLIER if self.vy > HALF_GRAVITY_APEX_THRESHOLD else GRAVITY
+                    base_g = GRAVITY * max(0.45, gravity_scale)
+                    grav = base_g * FALL_GRAVITY_MULTIPLIER if self.vy > HALF_GRAVITY_APEX_THRESHOLD else base_g
                     if abs(self.vy) < HALF_GRAVITY_APEX_THRESHOLD and inp.jump_held:
-                        grav = GRAVITY * 0.5
-                    max_fall = FAST_FALL_SPEED if inp.move_y > 0 else MAX_FALL_SPEED
+                        grav = base_g * 0.5
+                    max_fall = (FAST_FALL_SPEED if inp.move_y > 0 else MAX_FALL_SPEED) * max(0.68, gravity_scale)
+                    if self.is_slamming:
+                        max_fall = SLAM_SPEED_Y
                     # Wall slide when pressing into wall and falling
                     if self.wall_dir != 0 and inp.move_x == self.wall_dir and self.vy > 0.0:
                         max_fall = WALL_SLIDE_SPEED
@@ -1324,23 +1563,27 @@ class Player:
             if not inp.jump_held and self.vy < -25.0 and not self.climbing and not self.bounce_launch_protect:
                 self.vy *= max(0.35, 1.0 - (1.0 - JUMP_CUT_MULTIPLIER) * min(1.0, dt * 16.0))
 
+        if wind_force[0] != 0.0 or wind_force[1] != 0.0:
+            self.vx = max(-220.0, min(220.0, self.vx + wind_force[0] * dt))
+            self.vy = max(-240.0, min(MAX_FALL_SPEED, self.vy + wind_force[1] * dt))
+
         # Axis-separated movement + Celeste corner correction
         pre_land_vy = self.vy
-        self._move_x(self.vx * dt, solids)
+        self._move_x((self.vx + (conveyor_vx if self.on_ground else 0.0)) * dt, solids)
         self._move_y(self.vy * dt, solids, one_ways)
 
         # Trigger landing animation, audio, & dust on the exact touchdown frame
         if self.on_ground and not self.was_on_ground:
             self.coyote_timer = COYOTE_TIME
-            self.stamina = MAX_STAMINA
+            self.stamina = self.max_stamina
             if not self.is_dashing:
                 self.has_dash = True
-            hard_land = pre_land_vy > 175.0
+            hard_land = pre_land_vy > 175.0 or pre_land_vy >= SLAM_SPEED_Y * 0.8
             self.squash_x = 1.38 if hard_land else 1.30
             self.squash_y = 0.66 if hard_land else 0.72
             self.land_timer = 0.13
             events["land"] = max(1.0, pre_land_vy)
-            self._spawn_dust(particles, 8 if hard_land else 5)
+            self._spawn_dust(particles, 10 if pre_land_vy >= SLAM_SPEED_Y * 0.8 else (8 if hard_land else 5))
 
         return events
 
@@ -1419,6 +1662,8 @@ class Player:
             if dy > 0.25:
                 return "dash_diag_down"
             return "dash"
+        if self.is_slamming:
+            return "slam"
         if self.is_biting:
             return "bite"
         if self.climbing:
@@ -1437,13 +1682,14 @@ class Player:
         self.vy = speed_y
         self.dash_timer = 0.0
         self.dash_grace_timer = 0.0
+        self.slam_timer = 0.0
         self.coyote_timer = 0.0
         self.bounce_launch_protect = True
         self.squash_x = 0.72
         self.squash_y = 1.35
         if refill:
             self.has_dash = True
-            self.stamina = MAX_STAMINA
+            self.stamina = self.max_stamina
 
     def take_damage(self, amount: int = 1, knock_dir: int = 0) -> bool:
         if self.invuln_timer > 0.0 or self.dead:
@@ -1452,6 +1698,7 @@ class Player:
         self.invuln_timer = INVULN_TIME
         self.dash_timer = 0.0
         self.dash_grace_timer = 0.0
+        self.slam_timer = 0.0
         self.climbing = False
         self.vy = -145.0
         if knock_dir != 0:
@@ -1475,14 +1722,15 @@ class Player:
             self.anim_time,
             squash_x=self.squash_x,
             squash_y=self.squash_y,
-            stamina_low=self.stamina < MAX_STAMINA * 0.3,
+            stamina_low=self.stamina < self.max_stamina * 0.3,
             invuln_blink=blink,
+            skin=self.skin,
         )
         # Small Celeste-style stamina indicator bar when climbing or stamina < max
-        if self.stamina < MAX_STAMINA - 1.0:
+        if self.stamina < self.max_stamina - 1.0:
             bx = int(round(self.x - cam_x))
             by = int(round(self.y - cam_y - 9))
-            pct = max(0.0, self.stamina / MAX_STAMINA)
+            pct = max(0.0, self.stamina / self.max_stamina)
             pygame.draw.rect(surface, (20, 22, 34), (bx, by, 12, 2))
             col = (255, 80, 90) if pct < 0.28 else (110, 240, 140)
             pygame.draw.rect(surface, col, (bx, by, max(1, int(round(12 * pct))), 2))

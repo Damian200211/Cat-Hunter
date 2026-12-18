@@ -75,6 +75,8 @@ class SettingsManager:
         self.keybinds: dict[str, list[int]] = {k: list(v) for k, v in DEFAULT_KEYBINDS.items()}
         self.muted: bool = False
         self.touch_mode: str = "auto"  # "auto" | "on" | "off"
+        self.screen_shake: str = "full"  # "full" | "reduced" | "off"
+        self.assist_mode: bool = False
         self.load()
 
     def load(self) -> None:
@@ -90,6 +92,10 @@ class SettingsManager:
             self.muted = data["muted"]
         if data.get("touch_mode") in ("auto", "on", "off"):
             self.touch_mode = data["touch_mode"]
+        if data.get("screen_shake") in ("full", "reduced", "off"):
+            self.screen_shake = data["screen_shake"]
+        if isinstance(data.get("assist_mode"), bool):
+            self.assist_mode = data["assist_mode"]
 
         raw_binds = data.get("keybinds")
         if isinstance(raw_binds, dict):
@@ -104,9 +110,22 @@ class SettingsManager:
         payload = {
             "muted": self.muted,
             "touch_mode": self.touch_mode,
+            "screen_shake": self.screen_shake,
+            "assist_mode": self.assist_mode,
             "keybinds": self.keybinds,
         }
         write_text(self.STORAGE_KEY, self.path, json.dumps(payload, indent=2), force_file=self._explicit_path)
+
+    def cycle_screen_shake(self) -> str:
+        order = ("full", "reduced", "off")
+        self.screen_shake = order[(order.index(self.screen_shake) + 1) % len(order)]
+        self.save()
+        return self.screen_shake
+
+    def toggle_assist_mode(self) -> bool:
+        self.assist_mode = not self.assist_mode
+        self.save()
+        return self.assist_mode
 
     def cycle_touch_mode(self) -> str:
         order = ("auto", "on", "off")

@@ -253,6 +253,10 @@ def draw_biome_background(
 
     if biome == "sewer":
         _draw_sewer_bg(canvas, style, bg_bot, cam_x, cam_y, spores)
+    elif biome == "industrial":
+        _draw_industrial_bg(canvas, style, cam_x, global_time, spores)
+    elif biome == "aerospace":
+        _draw_aerospace_bg(canvas, style, cam_x, global_time, spores)
     elif biome in ("city", "tower"):
         _draw_city_tower_bg(canvas, biome, style, bg_top, alt, lvl_idx, cam_x, cam_y, global_time, spores)
     elif biome == "clouds":
@@ -261,16 +265,70 @@ def draw_biome_background(
         _draw_space_bg(canvas, style, cam_x, global_time, spores)
 
 
+def _draw_industrial_bg(
+    canvas: pygame.Surface,
+    style: dict,
+    cam_x: float,
+    global_time: float,
+    spores: list[list[float]],
+) -> None:
+    """Draw steel girders, rotating factory fans, and toxic vents for Act II."""
+    for i in range(-1, 8):
+        gx = int((i * 88 - cam_x * 0.16) % (VIRTUAL_WIDTH + 88)) - 44
+        pygame.draw.rect(canvas, style["parallax_far"], (gx, 32, 48, VIRTUAL_HEIGHT - 32))
+        pygame.draw.rect(canvas, (228, 128, 48), (gx + 4, 42, 40, 2))
+        fx, fy = gx + 24, 96
+        pygame.draw.circle(canvas, style["parallax_mid"], (fx, fy), 16, 2)
+        for blade in range(4):
+            ang = global_time * 3.0 + blade * (math.pi / 2.0)
+            bx = fx + int(round(math.cos(ang) * 13))
+            by = fy + int(round(math.sin(ang) * 13))
+            pygame.draw.line(canvas, (82, 74, 88), (fx, fy), (bx, by), 2)
+    for sx_p, sy_p, _ in spores[:12]:
+        dy = int((sy_p + global_time * 26.0) % VIRTUAL_HEIGHT)
+        pygame.draw.circle(canvas, style["spore"], (int(sx_p) % VIRTUAL_WIDTH, VIRTUAL_HEIGHT - dy), 1)
+
+
+def _draw_aerospace_bg(
+    canvas: pygame.Surface,
+    style: dict,
+    cam_x: float,
+    global_time: float,
+    spores: list[list[float]],
+) -> None:
+    """Draw white/red launch gantry & rocket silhouette for Act IV."""
+    for i in range(-1, 7):
+        gx = int((i * 96 - cam_x * 0.14) % (VIRTUAL_WIDTH + 96)) - 48
+        pygame.draw.rect(canvas, style["parallax_far"], (gx, 24, 34, VIRTUAL_HEIGHT - 24))
+        for ry in range(36, VIRTUAL_HEIGHT - 20, 24):
+            pygame.draw.line(canvas, style["parallax_mid"], (gx, ry), (gx + 34, ry + 18), 1)
+            pygame.draw.line(canvas, style["parallax_mid"], (gx + 34, ry), (gx, ry + 18), 1)
+        if i % 2 == 0:
+            rx = gx + 48
+            pygame.draw.rect(canvas, (226, 232, 242), (rx, 76, 18, 128))
+            pygame.draw.polygon(canvas, (218, 58, 72), [(rx, 76), (rx + 9, 54), (rx + 18, 76)])
+            pygame.draw.rect(canvas, (218, 58, 72), (rx, 118, 18, 8))
+            if int(global_time * 4.0) % 2 == 0:
+                pygame.draw.circle(canvas, (255, 196, 92), (rx + 9, 206), 6)
+    for sx_p, sy_p, spd in spores[:10]:
+        sy = int((sy_p - global_time * spd * 3.0) % VIRTUAL_HEIGHT)
+        pygame.draw.line(canvas, style["spore"], (int(sx_p) % VIRTUAL_WIDTH, sy), (int(sx_p) % VIRTUAL_WIDTH, sy + 5), 1)
+
+
 _SPIKE_TIPS = {
     "space": COL_RAT_PLASMA,
     "clouds": COL_GOLD,
     "tower": COL_DASH_READY,
+    "industrial": (255, 168, 58),
+    "aerospace": (255, 92, 92),
 }
 
 _POOL_COLORS = {
     "space": ((85, 22, 96), COL_RAT_PLASMA),
     "clouds": ((72, 104, 158), COL_GOLD),
     "tower": ((28, 72, 108), COL_DASH_READY),
+    "industrial": ((44, 118, 44), (156, 255, 86)),
+    "aerospace": ((140, 42, 28), (255, 196, 82)),
     "city": ((30, 34, 62), (245, 110, 155)),
     "sewer": (COL_TOXIC_DARK, COL_TOXIC_BRIGHT),
 }
@@ -296,16 +354,20 @@ def _draw_solid_tile(
             pygame.draw.rect(canvas, t_light, (sx, sy + 2, TILE_SIZE, 5))
             pygame.draw.line(canvas, (255, 255, 255), (sx + 2, sy + 1), (sx + 6, sy + 1), 1)
             pygame.draw.line(canvas, (255, 255, 255), (sx + 9, sy), (sx + 13, sy), 1)
-    elif biome == "tower":
+    elif biome in ("tower", "industrial", "aerospace"):
         pygame.draw.rect(canvas, t_dark, (sx, sy, TILE_SIZE, TILE_SIZE))
-        pygame.draw.rect(canvas, (64, 68, 90), (sx + 1, sy + 2, TILE_SIZE - 2, TILE_SIZE - 4))
+        inner = (132, 140, 156) if biome == "aerospace" else (64, 68, 90)
+        pygame.draw.rect(canvas, inner, (sx + 1, sy + 2, TILE_SIZE - 2, TILE_SIZE - 4))
         pygame.draw.line(canvas, t_mid, (sx + 1, sy + 2), (sx + TILE_SIZE - 2, sy + TILE_SIZE - 3), 1)
         pygame.draw.line(canvas, t_mid, (sx + TILE_SIZE - 2, sy + 2), (sx + 1, sy + TILE_SIZE - 3), 1)
         for rx, ry in ((sx + 2, sy + 3), (sx + TILE_SIZE - 3, sy + 3), (sx + 2, sy + TILE_SIZE - 4), (sx + TILE_SIZE - 3, sy + TILE_SIZE - 4)):
             canvas.set_at((rx, ry), t_light)
         if top_open:
             pygame.draw.rect(canvas, t_light, (sx, sy, TILE_SIZE, 3))
-            pygame.draw.line(canvas, (225, 232, 252), (sx + 1, sy), (sx + TILE_SIZE - 2, sy), 1)
+            if biome == "aerospace":
+                pygame.draw.line(canvas, (224, 58, 72), (sx + 2, sy + 2), (sx + TILE_SIZE - 3, sy + 2), 1)
+            else:
+                pygame.draw.line(canvas, (255, 224, 150) if biome == "industrial" else (225, 232, 252), (sx + 1, sy), (sx + TILE_SIZE - 2, sy), 1)
     elif biome == "space":
         pygame.draw.rect(canvas, t_dark, (sx, sy, TILE_SIZE, TILE_SIZE))
         pygame.draw.rect(canvas, t_mid, (sx + 1, sy + 1, TILE_SIZE - 2, TILE_SIZE - 2))
@@ -430,9 +492,9 @@ def draw_title_ledge(canvas: pygame.Surface, biome: str, ledge_x: int, ledge_y: 
         for cx_c in range(ledge_x + 4, ledge_x + ledge_w - 4, 10):
             pygame.draw.circle(canvas, t_light, (cx_c, ledge_y + 2), 4)
         pygame.draw.rect(canvas, t_light, (ledge_x, ledge_y + 1, ledge_w, 4))
-    elif biome == "tower":
+    elif biome in ("tower", "industrial", "aerospace"):
         pygame.draw.rect(canvas, t_dark, (ledge_x, ledge_y, ledge_w, 10))
-        pygame.draw.rect(canvas, (64, 68, 90), (ledge_x + 1, ledge_y + 2, ledge_w - 2, 6))
+        pygame.draw.rect(canvas, (132, 140, 156) if biome == "aerospace" else (64, 68, 90), (ledge_x + 1, ledge_y + 2, ledge_w - 2, 6))
         for bx in range(ledge_x, ledge_x + ledge_w - 10, 12):
             pygame.draw.line(canvas, t_mid, (bx, ledge_y + 2), (bx + 10, ledge_y + 8), 1)
             pygame.draw.line(canvas, t_mid, (bx + 10, ledge_y + 2), (bx, ledge_y + 8), 1)
@@ -458,7 +520,7 @@ def draw_hud(
     hud_bg.fill((*COL_UI_BG, 185))
     canvas.blit(hud_bg, (0, 0))
 
-    for i in range(3):
+    for i in range(game.player.max_health):
         hx, hy = 8 + i * 13, 6
         col = (245, 75, 105) if i < game.player.health else (58, 60, 78)
         pygame.draw.rect(canvas, col, (hx, hy + 2, 9, 6))
@@ -467,16 +529,18 @@ def draw_hud(
         pygame.draw.polygon(canvas, col, [(hx, hy + 2), (hx + 2, hy - 1), (hx + 4, hy + 2)])
         pygame.draw.polygon(canvas, col, [(hx + 5, hy + 2), (hx + 7, hy - 1), (hx + 9, hy + 2)])
 
+    dash_x = 12 + game.player.max_health * 13
     dash_col = COL_DASH_READY if game.player.has_dash else COL_DASH_EMPTY
-    pygame.draw.rect(canvas, dash_col, (52, 6, 8, 8))
-    draw_text_outlined(canvas, "DASH", game.font_sm, dash_col, 63, 4, shadow_offset=1)
+    pygame.draw.rect(canvas, dash_col, (dash_x, 6, 8, 8))
+    draw_text_outlined(canvas, "DASH", game.font_sm, dash_col, dash_x + 11, 4, shadow_offset=1)
 
     stage_label = game.level.name
+    stage_x = max(102, dash_x + 48)
     if game.touch.should_show(game.settings.touch_mode) and game.font_sm.size(stage_label)[0] > 104:
         stage_label = stage_label.split(":")[0].strip()
         while len(stage_label) > 4 and game.font_sm.size(stage_label)[0] > 104:
             stage_label = stage_label[:-4].rstrip() + "..."
-    draw_text_outlined(canvas, stage_label, game.font_sm, (235, 245, 255), 102, 4, shadow_offset=1)
+    draw_text_outlined(canvas, stage_label, game.font_sm, (235, 245, 255), stage_x, 4, shadow_offset=1)
 
     mins = int(game.run_time // 60)
     secs = game.run_time % 60
@@ -564,7 +628,7 @@ def draw_level_transition(canvas: pygame.Surface, game, total_levels: int) -> No
 
 def overlay_button_rect(index: int) -> pygame.Rect:
     """Return the virtual-screen hit rect for Pause menu option `index`."""
-    return pygame.Rect(100, 92 + index * 27, 280, 22)
+    return pygame.Rect(100, 86 + index * 26, 280, 21)
 
 
 def draw_overlay(

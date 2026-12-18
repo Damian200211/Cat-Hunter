@@ -61,7 +61,11 @@ class TestCatHunterMechanics(unittest.TestCase):
                 )
         self.assertEqual(total_fish, 15)
         self.assertEqual(load_level(0).biome, "sewer")
-        self.assertEqual(load_level(13).biome, "clouds")
+        self.assertEqual(load_level(3).biome, "industrial")
+        self.assertEqual(load_level(6).biome, "city")
+        self.assertEqual(load_level(9).biome, "aerospace")
+        self.assertEqual(load_level(10).biome, "clouds")
+        self.assertEqual(load_level(13).biome, "space")
         self.assertEqual(load_level(14).biome, "space")
 
     def test_coyote_time_and_jump_buffer(self) -> None:
@@ -348,12 +352,14 @@ class TestCatHunterMechanics(unittest.TestCase):
                     r.update(1 / 60, lvl.solid_rects, lure_rect, projs)
                     self.assertGreaterEqual(r.x, r.patrol_min_x - 0.01)
                     self.assertLessEqual(r.x, r.patrol_max_x + 0.01)
-                    if r.kind not in ("winged", "rat_king", "rat_overlord"):
+                    if r.kind not in ("winged", "wall_crawler", "zero_g", "rat_king", "rat_overlord"):
                         self.assertLessEqual(
                             r.y,
                             initial_y[id(r)] + 1.0,
                             f"Level {idx + 1} {r.kind} fell below platform!",
                         )
+                    elif r.kind in ("winged", "wall_crawler", "zero_g"):
+                        self.assertLessEqual(abs(r.y - initial_y[id(r)]), 30.0)
 
         # 2. Luring a blink rat and stalker rat from across a 2-tile crack keeps them on their ledge
         solids = [
@@ -1287,6 +1293,67 @@ class TestCatHunterMechanics(unittest.TestCase):
             self.assertEqual(game.pause_menu_index, 4)
             game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
             self.assertEqual(game.state, "TITLE")
+
+    def test_5_acts_slam_hazards_emperor_phases_and_skins(self) -> None:
+        from cathunter.entities import ConveyorBelt, LaserBarrier, WindZone
+
+        # 1. Downward Slam attacks spiked drone_rat from above and bounces
+        with tempfile.TemporaryDirectory() as tmp:
+            game = self._make_game(tmp)
+            game.start_new_game()
+            game.banner_timer = 0.0
+            game.level.solid_rects = [pygame.Rect(0, 240, 400, 16)]
+            drone = MutatedRat(120, 240, kind="drone_rat")
+            game.level.rats = [drone]
+            game.player.x = drone.x
+            game.player.y = drone.y - game.player.h - 24
+            game.player.on_ground = False
+            game.step(1 / 60, InputState(move_y=1, attack_pressed=True))
+            self.assertEqual(game.player._current_anim_state(), "slam")
+            for _ in range(10):
+                game.step(1 / 60, InputState())
+            self.assertFalse(drone.alive)
+            self.assertLess(game.player.vy, -100.0)
+
+        # 2. Environmental mechanics: WindZone, ConveyorBelt, LaserBarrier
+        wz = WindZone(0, 0, 64, 128, force_x=0.0, force_y=-1400.0)
+        cb = ConveyorBelt(0, 128, 64, 8, speed_x=60.0)
+        ls = LaserBarrier(0, 0, 8, 64, cycle=2.4, phase=0.0)
+        self.assertEqual(ls.state, "safe")
+        ls.update(1.1)
+        self.assertEqual(ls.state, "telegraph")
+        ls.update(0.6)
+        self.assertEqual(ls.state, "active")
+
+        # 3. 3-Phase Rat Emperor in Stage 15 spawns floating debris and low-gravity in Phase 2
+        with tempfile.TemporaryDirectory() as tmp:
+            game = self._make_game(tmp)
+            game.start_new_game()
+            game.load_stage(14)
+            boss = next(r for r in game.level.rats if r.kind == "rat_overlord")
+            self.assertEqual(boss.boss_phase, 1)
+            self.assertEqual(len(game._active_one_ways()), len(game.level.one_way_rects))
+            boss.hp = 4
+            self.assertEqual(boss.boss_phase, 2)
+            self.assertGreater(len(game._active_one_ways()), len(game.level.one_way_rects))
+            boss.hp = 2
+            self.assertEqual(boss.boss_phase, 3)
+
+            # 4. Skins, Assist Mode (5 HP), Screen Shake, Stage Select & Climb Camera Look-Ahead
+            game.cleared_levels.update({2, 8, 14})
+            game._cycle_skin()
+            self.assertNotEqual(game.selected_skin, "tuxedo")
+            game.settings.toggle_assist_mode()
+            game.load_stage(5)
+            self.assertEqual(game.player.max_health, 5)
+            game.settings.cycle_screen_shake()
+            self.assertEqual(game.settings.screen_shake, "reduced")
+            game.state = "STAGE_SELECT"
+            game.render()
+            game.stage_select_index = 4
+            game.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
+            self.assertEqual(game.state, "PLAYING")
+            self.assertEqual(game.level_index, 4)
 
 
 if __name__ == "__main__":

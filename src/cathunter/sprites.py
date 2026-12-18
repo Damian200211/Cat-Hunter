@@ -6,6 +6,7 @@ import math
 import pygame
 
 from cathunter.constants import (
+    CAT_SKINS,
     COL_CAT_BLACK,
     COL_CAT_COLLAR,
     COL_CAT_COLLAR_EMPTY,
@@ -254,8 +255,9 @@ def draw_tuxedo_cat(
     stamina_low: bool = False,
     invuln_blink: bool = False,
     color_override: tuple[int, int, int] | None = None,
+    skin: str = "tuxedo",
 ) -> None:
-    """Draw the sleek black-and-white cat sprite onto `surface` at screen (x, y)."""
+    """Draw the expressive stray cat sprite onto `surface` at screen (x, y)."""
     if invuln_blink:
         return
 
@@ -266,6 +268,7 @@ def draw_tuxedo_cat(
     if stamina_low and int(anim_time * 16) % 2 == 0:
         collar_col = (255, 195, 110)
 
+    skin_pal = CAT_SKINS.get(skin, CAT_SKINS["tuxedo"])
     if color_override:
         palette = {
             "#": color_override,
@@ -282,15 +285,15 @@ def draw_tuxedo_cat(
         }
     else:
         palette = {
-            "#": COL_CAT_BLACK,
-            "G": COL_CAT_DARK_GRAY,
-            "W": COL_CAT_WHITE,
-            "w": (214, 224, 242),
+            "#": skin_pal["fur"],
+            "G": skin_pal["fur_shade"],
+            "W": skin_pal["bib"],
+            "w": skin_pal["bib_shade"],
             "P": COL_CAT_PINK,
             "p": COL_CAT_PINK_LIGHT,
-            "Y": COL_CAT_EYE,
-            "y": COL_CAT_EYE_SHADE,
-            "e": (255, 246, 175),
+            "Y": skin_pal["eye"],
+            "y": skin_pal["eye_shade"],
+            "e": (255, 250, 200),
             "C": collar_col,
             "g": COL_GOLD if has_dash else (188, 160, 90),
         }
@@ -335,7 +338,7 @@ def draw_tuxedo_cat(
         head_ox = 0
         head_oy = 0
         body_oy = 10
-    elif state == "dash_down":
+    elif state in ("dash_down", "slam"):
         _blit_pixel_rows(canvas, _CAT_BODY_DASH_DOWN, palette, ox=0, oy=2)
         _blit_pixel_rows(canvas, head_rows, palette, ox=0, oy=10)
         # Outstretched diving paws below head
@@ -343,6 +346,10 @@ def draw_tuxedo_cat(
         canvas.set_at((11, 21), palette["W"])
         canvas.set_at((14, 21), palette["W"])
         canvas.set_at((15, 21), palette["W"])
+        if state == "slam" and not color_override:
+            pygame.draw.line(canvas, COL_GOLD, (9, 22), (16, 22), 1)
+            canvas.set_at((10, 23), palette["P"])
+            canvas.set_at((15, 23), palette["P"])
         body_rows = None
     elif state in ("climb", "climb_move"):
         if state == "climb_move":
@@ -668,6 +675,49 @@ def draw_mutated_rat(
         _draw_outlined_rect(canvas, fur, outline, (ox + w - 6, oy + 4 + bob, 7, 5))
         pygame.draw.rect(canvas, mutant, (ox + w - 3, oy + 5 + bob, 2, 2))
         canvas.set_at((ox + w, oy + 7 + bob), mutant_hi)
+    elif kind == "aquatic":
+        # Flooded Tunnel Fin-Rat (w=14, h=11)
+        fin_col = (255, 255, 220) if hurt_flash else (52, 215, 198)
+        scale_col = (232, 245, 255) if hurt_flash else (68, 126, 134)
+        pygame.draw.line(canvas, outline, (ox + 1, oy + h - 4), (0, oy + h - 6 + tail_wave), 3)
+        pygame.draw.line(canvas, fin_col, (ox + 1, oy + h - 4), (0, oy + h - 6 + tail_wave), 1)
+        pygame.draw.polygon(canvas, fin_col, [(ox + 4, oy + 2 + bob), (ox + 7, oy - 3 + bob), (ox + 9, oy + 2 + bob)])
+        pygame.draw.polygon(canvas, outline, [(ox + 4, oy + 2 + bob), (ox + 7, oy - 3 + bob), (ox + 9, oy + 2 + bob)], 1)
+        _draw_outlined_rect(canvas, scale_col, outline, (ox + 1, oy + 2 + bob, w - 3, h - 4))
+        pygame.draw.rect(canvas, fin_col, (ox + 3, oy + 5 + bob, w - 6, 2))
+        _draw_outlined_rect(canvas, fur, outline, (ox + w - 5, oy + 3 + bob, 6, 5))
+        pygame.draw.rect(canvas, COL_GOLD, (ox + w - 3, oy + 4 + bob, 2, 2))
+    elif kind == "drone_rat":
+        # Industrial / Rocket Armored Security Drone-Rat (w=16, h=13)
+        steel = (242, 246, 255) if hurt_flash else (122, 132, 152)
+        steel_dk = (205, 212, 232) if hurt_flash else (72, 78, 96)
+        visor = (255, 225, 175) if telegraph else (255, 92, 62)
+        pygame.draw.line(canvas, outline, (ox + 6, oy + 2 + bob), (ox + 6, oy - 3 + bob), 2)
+        canvas.set_at((ox + 6, oy - 3 + bob), visor)
+        _draw_outlined_rect(canvas, steel_dk, outline, (ox + 2, oy + h - 3, w - 5, 3))
+        _draw_outlined_rect(canvas, steel, outline, (ox + 1, oy + 2 + bob, w - 3, h - 4))
+        _draw_dorsal_spikes(canvas, (ox + 2, ox + 8), oy + 2 + bob, 4, visor, (255, 248, 220), outline)
+        _draw_outlined_rect(canvas, steel_dk, outline, (ox + w - 6, oy + 4 + bob, 7, 6))
+        pygame.draw.rect(canvas, visor, (ox + w - 4, oy + 5 + bob, 4, 2))
+    elif kind == "wall_crawler":
+        # Wall-Climbing Spider Rat (w=12, h=12)
+        crawl_col = (245, 225, 255) if hurt_flash else (96, 78, 124)
+        for ly in (oy + 2, oy + 6, oy + 10):
+            pygame.draw.line(canvas, outline, (ox, ly), (ox - 3, ly - 1 + stride), 2)
+            pygame.draw.line(canvas, outline, (ox + w, ly), (ox + w + 3, ly + 1 - stride), 2)
+        _draw_outlined_rect(canvas, crawl_col, outline, (ox + 1, oy + 1, w - 2, h - 2))
+        pygame.draw.rect(canvas, mutant, (ox + 3, oy + 3, w - 6, 3))
+        pygame.draw.rect(canvas, COL_RAT_EYE, (ox + w - 5, oy + 6, 2, 2))
+        pygame.draw.rect(canvas, COL_RAT_EYE, (ox + w - 8, oy + 6, 2, 2))
+    elif kind == "zero_g":
+        # Zero-Gravity Cosmic Mutant Rat (w=15, h=13)
+        orb_col = (255, 240, 255) if hurt_flash else COL_RAT_PLASMA
+        body_z = (232, 220, 255) if hurt_flash else (106, 76, 168)
+        pygame.draw.circle(canvas, outline, (ox + w // 2, oy + h // 2 + bob), 8, 1)
+        pygame.draw.circle(canvas, COL_RAT_ELECTRIC, (ox + w // 2, oy + h // 2 + bob), 7, 1)
+        _draw_outlined_rect(canvas, body_z, outline, (ox + 2, oy + 3 + bob, w - 4, h - 5))
+        pygame.draw.rect(canvas, orb_col, (ox + 4, oy + 4 + bob, 4, 2))
+        pygame.draw.rect(canvas, (255, 250, 210), (ox + w - 5, oy + 5 + bob, 3, 2))
     else:
         # Sewer Stalker Rat (w=14, h=10)
         pygame.draw.line(canvas, outline, (ox + 1, oy + h - 3), (0, oy + h - 5 + tail_wave), 3)

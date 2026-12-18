@@ -63,6 +63,8 @@ DASH_KILL_BOUNCE_Y = -180.0
 BITE_DURATION = 0.17
 BITE_COOLDOWN = 0.24
 BITE_BOUNCE_Y = -165.0
+SLAM_SPEED_Y = 300.0
+SLAM_BOUNCE_Y = -205.0
 CRYSTAL_RESPAWN_TIME = 2.4
 
 # Colors (Neon Sewer / Moonlit Rooftop palette)
@@ -107,32 +109,98 @@ COL_GOLD = (255, 214, 70)
 COL_UI_BG = (12, 14, 24)
 COL_UI_TEXT = (240, 244, 255)
 
-# Elevation Biome Palettes (Sewers -> Rooftops -> Towers -> Clouds -> Space)
+# Unlockable Cosmetic Cat Skins (zero pay-to-win, unlocked via exploration/clears)
+CAT_SKINS: dict[str, dict] = {
+    "tuxedo": {
+        "name": "Stray Tuxedo",
+        "unlock_hint": "Default",
+        "fur": COL_CAT_BLACK,
+        "fur_shade": COL_CAT_DARK_GRAY,
+        "bib": COL_CAT_WHITE,
+        "bib_shade": (214, 224, 242),
+        "eye": COL_CAT_EYE,
+        "eye_shade": COL_CAT_EYE_SHADE,
+    },
+    "tabby": {
+        "name": "Alley Ginger",
+        "unlock_hint": "Clear Act I (Stage 3)",
+        "fur": (214, 108, 42),
+        "fur_shade": (152, 68, 24),
+        "bib": (255, 232, 194),
+        "bib_shade": (224, 188, 140),
+        "eye": (118, 245, 132),
+        "eye_shade": (56, 176, 78),
+    },
+    "neon": {
+        "name": "Neon Shadow",
+        "unlock_hint": "Clear Act III (Stage 9)",
+        "fur": (24, 20, 48),
+        "fur_shade": (74, 46, 132),
+        "bib": (175, 248, 255),
+        "bib_shade": (92, 198, 235),
+        "eye": COL_RAT_PLASMA,
+        "eye_shade": (182, 48, 152),
+    },
+    "cosmic": {
+        "name": "Starlight Emperor",
+        "unlock_hint": "Clear Stage 15 or 10 Fish",
+        "fur": (48, 36, 98),
+        "fur_shade": (118, 86, 198),
+        "bib": (255, 244, 204),
+        "bib_shade": (235, 198, 112),
+        "eye": COL_GOLD,
+        "eye_shade": (225, 152, 24),
+    },
+}
+
+# 5-Act Progression Biome Palettes (Sewers -> Industrial -> City -> Aerospace -> Space)
 BIOME_STYLES = {
     "sewer": {
-        "label": "UNDERGROUND SEWERS",
-        "bg_top": (12, 16, 24),
-        "bg_bottom": (22, 34, 38),
-        "tile_dark": (44, 48, 62),
-        "tile_mid": (66, 72, 92),
-        "tile_light": (96, 108, 130),
-        "parallax_far": (20, 28, 36),
-        "parallax_mid": (30, 44, 52),
-        "spore": (95, 195, 115),
+        "label": "ACT I: BENEATH THE CITY",
+        "bg_top": (12, 18, 20),
+        "bg_bottom": (28, 40, 34),
+        "tile_dark": (48, 46, 40),
+        "tile_mid": (74, 72, 62),
+        "tile_light": (106, 114, 88),
+        "parallax_far": (22, 30, 28),
+        "parallax_mid": (34, 48, 42),
+        "spore": (110, 215, 115),
+    },
+    "industrial": {
+        "label": "ACT II: INDUSTRIAL UNDERGROUND",
+        "bg_top": (22, 18, 26),
+        "bg_bottom": (54, 34, 28),
+        "tile_dark": (48, 52, 62),
+        "tile_mid": (78, 84, 98),
+        "tile_light": (228, 134, 52),
+        "parallax_far": (34, 28, 38),
+        "parallax_mid": (58, 44, 40),
+        "spore": (132, 240, 96),
     },
     "city": {
-        "label": "NEON ROOFTOPS",
-        "bg_top": (18, 20, 42),
-        "bg_bottom": (42, 36, 72),
-        "tile_dark": (48, 44, 68),
-        "tile_mid": (74, 70, 104),
-        "tile_light": (118, 112, 158),
-        "parallax_far": (26, 26, 54),
-        "parallax_mid": (38, 38, 76),
-        "spore": (140, 195, 255),
+        "label": "ACT III: ABOVE THE CITY",
+        "bg_top": (16, 18, 44),
+        "bg_bottom": (48, 32, 82),
+        "tile_dark": (44, 40, 72),
+        "tile_mid": (72, 68, 114),
+        "tile_light": (235, 92, 165),
+        "parallax_far": (26, 24, 58),
+        "parallax_mid": (40, 38, 86),
+        "spore": (120, 220, 255),
+    },
+    "aerospace": {
+        "label": "ACT IV: LAUNCH FACILITY",
+        "bg_top": (26, 36, 62),
+        "bg_bottom": (72, 86, 118),
+        "tile_dark": (82, 88, 102),
+        "tile_mid": (146, 154, 168),
+        "tile_light": (238, 242, 248),
+        "parallax_far": (42, 52, 78),
+        "parallax_mid": (64, 74, 102),
+        "spore": (255, 110, 96),
     },
     "tower": {
-        "label": "HIGH STEEL TOWERS",
+        "label": "ACT IV: LAUNCH TOWER",
         "bg_top": (28, 24, 58),
         "bg_bottom": (72, 48, 92),
         "tile_dark": (54, 56, 74),
@@ -143,7 +211,7 @@ BIOME_STYLES = {
         "spore": (225, 175, 255),
     },
     "clouds": {
-        "label": "SKY & CLOUDS",
+        "label": "ACT IV: UPPER ATMOSPHERE",
         "bg_top": (48, 102, 178),
         "bg_bottom": (138, 192, 240),
         "tile_dark": (140, 166, 204),
@@ -154,14 +222,14 @@ BIOME_STYLES = {
         "spore": (255, 248, 210),
     },
     "space": {
-        "label": "OUTER SPACE",
+        "label": "ACT V: COSMIC INFESTATION",
         "bg_top": (4, 5, 14),
-        "bg_bottom": (14, 12, 34),
-        "tile_dark": (46, 50, 74),
-        "tile_mid": (78, 86, 122),
-        "tile_light": (140, 162, 220),
-        "parallax_far": (18, 20, 44),
-        "parallax_mid": (32, 36, 72),
+        "bg_bottom": (22, 12, 46),
+        "tile_dark": (42, 46, 78),
+        "tile_mid": (74, 82, 134),
+        "tile_light": (118, 196, 255),
+        "parallax_far": (18, 16, 48),
+        "parallax_mid": (34, 28, 78),
         "spore": (210, 225, 255),
     },
 }

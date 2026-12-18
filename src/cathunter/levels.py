@@ -9,10 +9,13 @@ from cathunter.constants import TILE_SIZE
 from cathunter.entities import (
     BounceOrb,
     Collectible,
+    ConveyorBelt,
     CrumbleBlock,
     DashCrystal,
+    LaserBarrier,
     MovingPlatform,
     MutatedRat,
+    WindZone,
 )
 
 
@@ -40,33 +43,37 @@ class LevelData:
     moving_platforms: list[MovingPlatform]
     rats: list[MutatedRat]
     one_way_rects: list[pygame.Rect] = field(default_factory=list)
+    winds: list[WindZone] = field(default_factory=list)
+    conveyors: list[ConveyorBelt] = field(default_factory=list)
+    lasers: list[LaserBarrier] = field(default_factory=list)
+    gravity_scale: float = 1.0
     requires_boss_clear: bool = False
     hints: list[tuple[float, float, str]] = field(default_factory=list)
 
 
 _ELEVATION_LABELS: list[str] = [
-    "-45m UNDERGROUND",
-    "-30m CISTERN DEPTHS",
-    "-12m OVERFLOW SHAFT",
-    "+8m BACKSTREET ALLEYS",
-    "+45m NEON ROOFTOPS",
-    "+120m CLOCKTOWER SPIRE",
-    "+280m STEEL GIRDERS",
-    "+520m VOLTAGE SPAN",
-    "+880m TOWER CRANES",
-    "+1,400m SPIRE SUMMIT",
-    "+4,200m CUMULUS DRIFTS",
-    "+7,800m THUNDERHEADS",
-    "+14,000m LIGHTNING BASTION",
-    "+28,000m STRATOSPHERE",
-    "ORBITAL LUNAR CITADEL",
+    "ACT I • -45m SEWERS",
+    "ACT I • -30m FLOODED PIPES",
+    "ACT I • -12m THE RAT NEST",
+    "ACT II • -6m SUBWAY TUNNELS",
+    "ACT II • +15m TOXIC FACTORY",
+    "ACT II • +95m VENT TOWER",
+    "ACT III • +180m NEON ROOFTOPS",
+    "ACT III • +240m MUTATION LAB",
+    "ACT III • +310m LAB MELTDOWN",
+    "ACT IV • +540m ROCKET FACILITY",
+    "ACT IV • +2,400m LAUNCH TOWER",
+    "ACT IV • +14,000m ROCKET ESCAPE",
+    "ACT V • ORBITAL STATION",
+    "ACT V • THE COSMIC HIVE",
+    "ACT V • THE RAT EMPEROR",
 ]
 
 _RAW_LEVELS: list[dict] = [
-    # --- BIOME 1: UNDERGROUND SEWERS (Levels 1-3) ---
+    # --- ACT I: BENEATH THE CITY (Levels 1-3) ---
     {
-        "name": "1. Sewers: Drain Tunnel",
-        "subtitle": "Escape the flooded drains and hunt the mutant swarm",
+        "name": "1. Sewer Awakening",
+        "subtitle": "Act I — Escape the flooded drains and learn Bite & Dash",
         "biome": "sewer",
         "requires_boss_clear": False,
         "hints": [
@@ -95,15 +102,17 @@ _RAW_LEVELS: list[dict] = [
         ],
     },
     {
-        "name": "2. Sewers: Sludge Cistern",
-        "subtitle": "Chain emerald dash crystals & dodge acid spitters",
+        "name": "2. Flooded Tunnels",
+        "subtitle": "Act I — Cross surging pipes, aquatic mutants & spitters",
         "biome": "sewer",
         "requires_boss_clear": False,
         "hints": [
             (48, 78, "Emerald Crystals refill your mid-air Dash!"),
-            (470, 34, "Acid Spitters lob green globs - dash to slice through!"),
+            (470, 34, "Acid Spitters lob globs - jump or Bite (C/L)!"),
         ],
-        "moving": [],
+        "moving": [
+            (22 * 16, 12 * 16, 36, 8, 27 * 16, 12 * 16, 40.0),
+        ],
         "map": [
             "##########################################################################",
             "#........................................................................#",
@@ -115,7 +124,7 @@ _RAW_LEVELS: list[dict] = [
             "#........................................................................#",
             "#...................................s.............s......................#",
             "#..................................###...........###.....................#",
-            "#.................r.......................................r.........r..E.#",
+            "#.................u.......................................u.........r..E.#",
             "#.......D.......#####.........K.....D.......CCC..........####.....########",
             "#..P.........................###.........................................#",
             "#####~~~~~~~###~~~~~~~#####~#####~~~~~~~~~~#####~~~~~~~~~######~~~########",
@@ -123,8 +132,8 @@ _RAW_LEVELS: list[dict] = [
         ],
     },
     {
-        "name": "3. Sewers: Overflow Shaft",
-        "subtitle": "Wall-kick up the brick shaft & bite Spiked Hulks",
+        "name": "3. The Rat Nest",
+        "subtitle": "Act I — Scale the brick shaft & clear the Nest Hulks!",
         "biome": "sewer",
         "requires_boss_clear": False,
         "hints": [
@@ -154,18 +163,22 @@ _RAW_LEVELS: list[dict] = [
             "############################################################################",
         ],
     },
-    # --- BIOME 2: CITY ALLEYS & NEON ROOFTOPS (Levels 4-6) ---
+    # --- ACT II: THE INDUSTRIAL UNDERGROUND (Levels 4-6) ---
     {
-        "name": "4. Alleys: Fire Escapes",
-        "subtitle": "Out of the grates — scale the rain-slick fire escapes",
-        "biome": "city",
+        "name": "4. Abandoned Subway",
+        "subtitle": "Act II — Ride rail cars, conveyor treads & dodge drone rats",
+        "biome": "industrial",
         "requires_boss_clear": False,
         "hints": [
-            (48, 78, "Surface reached! Ride lifts and climb the fire escapes."),
+            (48, 78, "Conveyor belts push you! Ride rail lifts across gaps."),
         ],
         "moving": [
             (17 * 16, 12 * 16, 36, 8, 17 * 16, 8 * 16, 38.0),
             (53 * 16, 11 * 16, 40, 8, 59 * 16, 11 * 16, 48.0),
+        ],
+        "conveyors": [
+            (21 * 16, 8 * 16, 64, 8, 42.0),
+            (35 * 16, 8 * 16, 64, 8, -42.0),
         ],
         "map": [
             "############################################################################",
@@ -175,10 +188,10 @@ _RAW_LEVELS: list[dict] = [
             "#.................................###......................................#",
             "#..........................................................................#",
             "#.............................D..................................D.........#",
-            "#......................r.......................s................###........#",
-            "#.....................####..........D.........###......................r.E.#",
+            "#......................r.......................m................###........#",
+            "#.....................####..........D.........###......................m.E.#",
             "#.............................K..................................#####.#####",
-            "#..........r.................###...........................................#",
+            "#..........u.................###...........................................#",
             "#........#####.............................................................#",
             "#..P.......................................................................#",
             "#######^^^^^####~~~~~~####^^^^^^#####~~~~~~~~######~~~~~~~~~~~~~~###########",
@@ -186,14 +199,17 @@ _RAW_LEVELS: list[dict] = [
         ],
     },
     {
-        "name": "5. Rooftops: Neon Catwalks",
-        "subtitle": "Crumbling ledges, chained crystals, and armored Hulks",
-        "biome": "city",
+        "name": "5. Toxic Factory",
+        "subtitle": "Act II — Conveyor vats, crumbling grates & armored Hulks",
+        "biome": "industrial",
         "requires_boss_clear": False,
         "hints": [
-            (52, 78, "Orange ledges crumble fast - chain dashes!"),
+            (52, 78, "Orange grates crumble fast - Bite (C/L) Hulks!"),
         ],
         "moving": [],
+        "conveyors": [
+            (21 * 16, 12 * 16, 56, 8, 48.0),
+        ],
         "map": [
             "################################################################################",
             "#..............................................................................#",
@@ -202,7 +218,7 @@ _RAW_LEVELS: list[dict] = [
             "#............................................................###...............#",
             "#..............................................................................#",
             "#..........................................................D...................#",
-            "#.......................s....................s.................................#",
+            "#.......................m....................s.................................#",
             "#......................###..................###...................H..........E.#",
             "#.................................D........................D....######....######",
             "#..............................................................................#",
@@ -214,15 +230,19 @@ _RAW_LEVELS: list[dict] = [
         ],
     },
     {
-        "name": "6. Rooftops: Clocktower Spire",
-        "subtitle": "Swooping Winged Bat-Rats patrol the high rooftops!",
-        "biome": "city",
-        "requires_boss_clear": False,
+        "name": "6. The Ventilation Tower",
+        "subtitle": "Act II — Ride wind updrafts past wall-crawlers & Miniboss!",
+        "biome": "industrial",
+        "requires_boss_clear": True,
         "hints": [
-            (48, 78, "Watch the sky! Winged Bat-Rats swoop from above."),
+            (48, 78, "Wind updrafts lift you up! Slay the Industrial Rat Boss!"),
         ],
         "moving": [
             (44 * 16, 11 * 16, 36, 8, 44 * 16, 7 * 16, 42.0),
+        ],
+        "winds": [
+            (13 * 16, 6 * 16, 32, 96, 0.0, -1250.0),
+            (37 * 16, 6 * 16, 32, 96, 0.0, -1250.0),
         ],
         "map": [
             "##############################################################################",
@@ -231,22 +251,22 @@ _RAW_LEVELS: list[dict] = [
             "#.........................................F..................................#",
             "#........................................###.................................#",
             "#............................................................................#",
-            "#..................w.....................................w...................#",
-            "#............................................................................#",
+            "#..................w...........v.........................v...................#",
+            "#..............................#.........................#...................#",
             "#............D................K.................D...............s......D...E.#",
             "#............................###...............................###......######",
-            "#...................r..................CCC...............H...................#",
-            "#.......CCC........###..................................####.................#",
+            "#...................r..................CCC...............B...................#",
+            "#.......CCC........###............................###############............#",
             "#..P.........................................................................#",
-            "#####~~~~~~###~~~~~~~#####~~~~~~~~~######~~~~~~~~~~######~~~~~~~~~############",
+            "#####~~~~~~###~~~~~~~#####~~~~~~~~~######~~~~~~~~~###############~############",
             "##############################################################################",
         ],
     },
-    # --- BIOME 3: HIGH STEEL TOWERS (Levels 7-10) ---
+    # --- ACT III: ABOVE THE CITY (Levels 7-9) ---
     {
-        "name": "7. Towers: Steel Girders",
-        "subtitle": "Bounce on Balloons across swaying high-altitude girders",
-        "biome": "tower",
+        "name": "7. Neon Rooftops",
+        "subtitle": "Act III — Neon billboards, long jumps & swooping Bat-Rats",
+        "biome": "city",
         "requires_boss_clear": False,
         "hints": [
             (48, 78, "Bounce on Balloons to rocket upward & refill Dash!"),
@@ -274,14 +294,18 @@ _RAW_LEVELS: list[dict] = [
         ],
     },
     {
-        "name": "8. Towers: High-Voltage Span",
-        "subtitle": "Bio-Static Blink Rats & Balloon sky-jumps!",
-        "biome": "tower",
+        "name": "8. The Mutation Laboratory",
+        "subtitle": "Act III — Timed security lasers, blink rats & containment!",
+        "biome": "city",
         "requires_boss_clear": False,
         "hints": [
-            (48, 78, "Cyan Blink Rats flash white before dashing at you!"),
+            (48, 78, "Wait for amber warning beams before passing Lasers!"),
         ],
         "moving": [],
+        "lasers": [
+            (22 * 16, 7 * 16, 8, 72, 2.4, 0.0),
+            (43 * 16, 6 * 16, 8, 80, 2.4, 1.1),
+        ],
         "map": [
             "################################################################################",
             "#..............................................................................#",
@@ -291,7 +315,7 @@ _RAW_LEVELS: list[dict] = [
             "#...................................................J..........................#",
             "#..............................................................................#",
             "#................b...................w.......................b.................#",
-            "#..............#####..................................J....#####...........r.E.#",
+            "#..............#####..................................J....#####...........s.E.#",
             "#...........................K............J.......................J.......#######",
             "#.......J..................###....J.....CCC....................................#",
             "#..P...........................................................................#",
@@ -300,13 +324,18 @@ _RAW_LEVELS: list[dict] = [
         ],
     },
     {
-        "name": "9. Towers: Skyscraper Cranes",
-        "subtitle": "Vertical crane climbs, balloons & mutant ambushes",
-        "biome": "tower",
-        "requires_boss_clear": False,
-        "hints": [],
+        "name": "9. Laboratory Meltdown",
+        "subtitle": "Act III — Escape the collapsing lab & slay the Lab Boss!",
+        "biome": "city",
+        "requires_boss_clear": True,
+        "hints": [
+            (48, 28, "Meltdown! Wall-jump out & Bite (C/L) the Lab Boss!"),
+        ],
         "moving": [
             (59 * 16, 11 * 16, 40, 8, 66 * 16, 11 * 16, 56.0),
+        ],
+        "lasers": [
+            (46 * 16, 6 * 16, 8, 64, 2.2, 0.5),
         ],
         "map": [
             "##################################################################################",
@@ -317,8 +346,8 @@ _RAW_LEVELS: list[dict] = [
             "#.......................#...###......###.........................................#",
             "#.......................#.................................w................b.....#",
             "#.......................#................................................#####...#",
-            "#.......................#..........K.....J......H................................#",
-            "#.......................#...#.....###..........#####......................J....E.#",
+            "#.......................#..........K.....J......B................................#",
+            "#.......................#...#.....###....###############..................J....E.#",
             "#.......................#D..#..............................................#######",
             "#.......b........J..........#.............................CCC....................#",
             "#..P..#####.................#....................................................#",
@@ -326,15 +355,19 @@ _RAW_LEVELS: list[dict] = [
             "##################################################################################",
         ],
     },
+    # --- ACT IV: BEYOND THE ATMOSPHERE (Levels 10-12) ---
     {
-        "name": "10. Towers: Spire Summit",
-        "subtitle": "Defeat the Mutant Rat King to leap into the clouds!",
-        "biome": "tower",
+        "name": "10. Rocket Facility",
+        "subtitle": "Act IV — Launch gantry, security lasers & mechanical drones",
+        "biome": "aerospace",
         "requires_boss_clear": True,
         "hints": [
-            (48, 30, "Tower Summit Boss! Bite (C/L) the Rat King!"),
+            (48, 30, "Launchpad Boss! Bite (C/L) the Gantry Overlord!"),
         ],
         "moving": [],
+        "lasers": [
+            (22 * 16, 8 * 16, 8, 80, 2.3, 0.2),
+        ],
         "map": [
             "########################################################",
             "#......................................................#",
@@ -343,7 +376,7 @@ _RAW_LEVELS: list[dict] = [
             "#......###.............................................#",
             "#............D.........................................#",
             "#......................................................#",
-            "#...........###............D..........D................#",
+            "#...........###.......m....D..........D................#",
             "#.....................####..............####...........#",
             "#......................................................#",
             "#...........J........................................E.#",
@@ -354,17 +387,19 @@ _RAW_LEVELS: list[dict] = [
             "########################################################",
         ],
     },
-    # --- BIOME 4: SKY & CLOUDS (Levels 11-14) ---
     {
-        "name": "11. Clouds: Cumulus Drifts",
-        "subtitle": "Above the skyline — bound across sunlit cloud banks",
+        "name": "11. The Launch Tower",
+        "subtitle": "Act IV — High-altitude wind currents, orbs & storm rats!",
         "biome": "clouds",
         "requires_boss_clear": False,
         "hints": [
-            (48, 78, "Celeste Orbs & Balloons launch you up & refill Dash!"),
+            (48, 78, "Celeste Orbs & Wind lift you skyward into orbit!"),
         ],
         "moving": [
             (37 * 16, 11 * 16, 40, 8, 44 * 16, 11 * 16, 54.0),
+        ],
+        "winds": [
+            (25 * 16, 5 * 16, 36, 96, 0.0, -1200.0),
         ],
         "map": [
             "################################################################################",
@@ -385,14 +420,21 @@ _RAW_LEVELS: list[dict] = [
         ],
     },
     {
-        "name": "12. Clouds: Thunderhead Ridge",
-        "subtitle": "Storm-Cloud Puff Rats fire twin golden lightning bolts!",
-        "biome": "clouds",
+        "name": "12. Rocket Escape",
+        "subtitle": "Act IV — Climb through thruster winds & launch defense!",
+        "biome": "aerospace",
         "requires_boss_clear": False,
         "hints": [
-            (48, 78, "Storm Rats fire twin lightning sparks - jump or dash!"),
+            (48, 78, "Rocket Ignition! Ride thruster updrafts & Bite drones!"),
         ],
         "moving": [],
+        "winds": [
+            (20 * 16, 5 * 16, 32, 96, 0.0, -1280.0),
+            (55 * 16, 5 * 16, 32, 96, 0.0, -1280.0),
+        ],
+        "conveyors": [
+            (40 * 16, 10 * 16, 48, 8, 52.0),
+        ],
         "map": [
             "##################################################################################",
             "#................................................................................#",
@@ -400,7 +442,7 @@ _RAW_LEVELS: list[dict] = [
             "#.........................................................F......................#",
             "#........................................................###.....................#",
             "#................................................................................#",
-            "#........................t....................................t..................#",
+            "#........................t....................................m..................#",
             "#.......................###..................................###.................#",
             "#..................................K..................J..........................#",
             "#.................................###........Q..........................J......E.#",
@@ -411,15 +453,22 @@ _RAW_LEVELS: list[dict] = [
             "##################################################################################",
         ],
     },
+    # --- ACT V: COSMIC INFESTATION (Levels 13-15) ---
     {
-        "name": "13. Clouds: Lightning Bastion",
-        "subtitle": "High-altitude wall kicks, orbs & storm-rat gauntlets",
-        "biome": "clouds",
+        "name": "13. Orbital Station",
+        "subtitle": "Act V — Low-gravity airlocks, orbital lasers & zero-g rats",
+        "biome": "space",
+        "gravity_scale": 0.72,
         "requires_boss_clear": False,
-        "hints": [],
+        "hints": [
+            (48, 28, "LOW GRAVITY! Float farther & wall-kick the airlock!"),
+        ],
         "moving": [
             (18 * 16, 11 * 16, 36, 8, 18 * 16, 7 * 16, 44.0),
             (58 * 16, 11 * 16, 36, 8, 58 * 16, 7 * 16, 48.0),
+        ],
+        "lasers": [
+            (38 * 16, 5 * 16, 8, 80, 2.5, 0.4),
         ],
         "map": [
             "####################################################################################",
@@ -428,10 +477,10 @@ _RAW_LEVELS: list[dict] = [
             "#............................#.....................................................#",
             "#............................#..Q.......................F..........................#",
             "#............................#...###...................###.........................#",
-            "#............................#.............t..........Q..................t.........#",
+            "#............................#.............z..........Q..................z.........#",
             "#............................#............###...........................###........#",
-            "#............................#................K.............w..............H.....E.#",
-            "#............................#...#...........###....................Q......#########",
+            "#............................#................K.............v..............H.....E.#",
+            "#............................#...#...........###............#.......Q......#########",
             "#.........b..................#.Q.#..................CCC.......J....CCC.............#",
             "#.......#####....................#.................................................#",
             "#..P..............###............#.................................................#",
@@ -440,12 +489,13 @@ _RAW_LEVELS: list[dict] = [
         ],
     },
     {
-        "name": "14. Clouds: Stratosphere Edge",
-        "subtitle": "Highest cloud layer — bounce into Outer Space!",
-        "biome": "clouds",
+        "name": "14. The Cosmic Hive",
+        "subtitle": "Act V — Shifting gravity, hive mutants & orb chains!",
+        "biome": "space",
+        "gravity_scale": 0.68,
         "requires_boss_clear": False,
         "hints": [
-            (48, 78, "The edge of space! Chain Balloons & Orbs to the top!"),
+            (48, 78, "The Cosmic Hive! Chain Balloons & Orbs to the Throne!"),
         ],
         "moving": [
             (44 * 16, 11 * 16, 36, 8, 50 * 16, 11 * 16, 60.0),
@@ -457,7 +507,7 @@ _RAW_LEVELS: list[dict] = [
             "#..................................................................................#",
             "#................................................................F.................#",
             "#...............................................................###................#",
-            "#..................w................t...................................t..........#",
+            "#..................w................z...................................t..........#",
             "#..................................###..................................###........#",
             "#.............................K..................................................E.#",
             "#............................###..............................Q............Q..######",
@@ -468,15 +518,14 @@ _RAW_LEVELS: list[dict] = [
             "####################################################################################",
         ],
     },
-    # --- BIOME 5: OUTER SPACE (Level 15) ---
     {
-        "name": "15. Space: Lunar Rat Citadel",
-        "subtitle": "Orbital Altitude — slay the Cosmic Rat Overlord!",
+        "name": "15. The Rat Emperor",
+        "subtitle": "Act V Finale — Slay the 3-Phase Cosmic Rat Emperor!",
         "biome": "space",
         "requires_boss_clear": True,
         "hints": [
-            (48, 78, "OUTER SPACE! Use Celeste Orbs & Bite (C/L) Astro-Rats!"),
-            (860, 78, "FINAL BOSS: Bite (C/L) the Cosmic Rat Overlord!"),
+            (48, 78, "OUTER SPACE! Use Orbs & Bite (C/L) Astro-Rats!"),
+            (860, 78, "FINAL BOSS: 3-Phase Rat Emperor - Bite (C/L)!"),
         ],
         "moving": [
             (25 * 16, 11 * 16, 36, 8, 31 * 16, 11 * 16, 58.0),
@@ -620,13 +669,17 @@ def load_level(index: int) -> LevelData:
                 collectibles.append(Collectible(f"fish_{index}_{gx}_{gy}", wx + TILE_SIZE / 2, wy + TILE_SIZE / 2))
             elif ch == "C":
                 crumble_blocks.append(CrumbleBlock(wx, wy))
-            elif ch in ("r", "s", "H", "w", "b", "t", "a", "B", "O"):
+            elif ch in ("r", "u", "s", "H", "w", "b", "m", "v", "z", "t", "a", "B", "O"):
                 kind_map = {
                     "r": ("stalker", 1),
+                    "u": ("aquatic", 1),
                     "s": ("spitter", 1),
                     "H": ("hulk", -1),
                     "w": ("winged", 1),
                     "b": ("blink", 1),
+                    "m": ("drone_rat", -1),
+                    "v": ("wall_crawler", 2),
+                    "z": ("zero_g", 1),
                     "t": ("storm_rat", 0),
                     "a": ("astro_rat", 0),
                     "B": ("rat_king", -6),
@@ -634,18 +687,24 @@ def load_level(index: int) -> LevelData:
                 }
                 kind, x_off = kind_map[ch]
                 rat = MutatedRat(wx + x_off, wy + TILE_SIZE, kind=kind, facing=-1)
-                min_x, max_x = _compute_patrol_bounds(
-                    norm_grid,
-                    gx,
-                    gy,
-                    rat.w,
-                    is_boss=(kind in ("rat_king", "rat_overlord")),
-                    is_winged=(kind == "winged"),
-                )
-                rat.set_patrol_bounds(min_x, max_x)
+                if kind == "wall_crawler":
+                    rat.set_patrol_bounds(float(wx + x_off), float(wx + x_off))
+                else:
+                    min_x, max_x = _compute_patrol_bounds(
+                        norm_grid,
+                        gx,
+                        gy,
+                        rat.w,
+                        is_boss=(kind in ("rat_king", "rat_overlord")),
+                        is_winged=(kind in ("winged", "zero_g")),
+                    )
+                    rat.set_patrol_bounds(min_x, max_x)
                 rats.append(rat)
 
     moving_platforms = [MovingPlatform(*mp) for mp in spec["moving"]]
+    winds = [WindZone(*w) for w in spec.get("winds", ())]
+    conveyors = [ConveyorBelt(*c) for c in spec.get("conveyors", ())]
+    lasers = [LaserBarrier(*ls) for ls in spec.get("lasers", ())]
     altitude = index / max(1, len(_RAW_LEVELS) - 1)
 
     return LevelData(
@@ -671,6 +730,10 @@ def load_level(index: int) -> LevelData:
         moving_platforms=moving_platforms,
         rats=rats,
         one_way_rects=one_way_rects,
+        winds=winds,
+        conveyors=conveyors,
+        lasers=lasers,
+        gravity_scale=float(spec.get("gravity_scale", 1.0)),
         requires_boss_clear=spec["requires_boss_clear"],
         hints=list(spec["hints"]),
     )
