@@ -9,7 +9,10 @@ LOADER_STYLE = """
         html, body {
             background-color: #0b0e18 !important;
             overflow: hidden;
-            height: 100%;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100dvh;
         }
 
         canvas.emscripten {
@@ -18,6 +21,33 @@ LOADER_STYLE = """
             user-select: none;
             -webkit-touch-callout: none;
             background-color: #0b0e18;
+            position: fixed !important;
+            inset: 0 !important;
+            margin: auto !important;
+        }
+
+        #ch-rotate-pill {
+            display: none;
+            position: fixed;
+            bottom: max(12px, env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 99980;
+            background: rgba(12, 18, 36, 0.92);
+            color: #ffdc4e;
+            border: 1.5px solid #48d2ff;
+            border-radius: 999px;
+            padding: 7px 14px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+            cursor: pointer;
+        }
+
+        #ch-rotate-pill.visible {
+            display: block;
         }
 
         #infobox, #transfer {
@@ -200,6 +230,8 @@ LOADER_MARKUP = r"""
         </div>
     </div>
 
+    <button id="ch-rotate-pill" type="button">Rotate horizontally &bull; Tap for Fullscreen</button>
+
     <script>
     (() => {
         const loader = document.getElementById("cathunter-loader");
@@ -207,12 +239,99 @@ LOADER_MARKUP = r"""
         const hintEl = document.getElementById("ch-hint");
         const actionsEl = document.getElementById("ch-actions");
         const barEl = document.getElementById("ch-bar-fill");
+        const rotatePill = document.getElementById("ch-rotate-pill");
 
         if (!loader) return;
         const params = window.location.search + window.location.hash;
-        if (params.includes("-i") || params.includes("debug")) {
+        const isDebug = params.includes("-i") || params.includes("debug");
+        if (isDebug) {
             loader.style.display = "none";
             return;
+        }
+
+        const isMobile = (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || ("ontouchstart" in window);
+
+        const fitCanvas = () => {
+            const canvas = document.getElementById("canvas");
+            if (!canvas) return;
+            if (window.config) {
+                window.config.user_canvas_managed = 1;
+                window.config.gui_divider = 1;
+            }
+            const vw = Math.max(1, (window.visualViewport && window.visualViewport.width) || window.innerWidth);
+            const vh = Math.max(1, (window.visualViewport && window.visualViewport.height) || window.innerHeight);
+            const ar = 16 / 9;
+            let w = vw;
+            let h = Math.floor(w / ar);
+            if (h > vh) {
+                h = vh;
+                w = Math.floor(h * ar);
+            }
+            canvas.style.width = w + "px";
+            canvas.style.height = h + "px";
+
+            if (rotatePill) {
+                const gameStarted = loader.style.display === "none" || loader.classList.contains("fade-out");
+                if (gameStarted && isMobile && vh > vw) {
+                    rotatePill.classList.add("visible");
+                } else {
+                    rotatePill.classList.remove("visible");
+                }
+            }
+        };
+
+        const enterFullscreenLandscape = () => {
+            if (!isMobile) return;
+            const root = document.documentElement;
+            const reqFs = root.requestFullscreen || root.webkitRequestFullscreen || root.mozRequestFullScreen;
+            const tryLockLandscape = () => {
+                if (screen.orientation && screen.orientation.lock) {
+                    Promise.resolve(screen.orientation.lock("landscape")).catch(() => {});
+                }
+            };
+            if (reqFs && !document.fullscreenElement && !document.webkitFullscreenElement) {
+                try {
+                    const res = reqFs.call(root, { navigationUI: "hide" });
+                    if (res && typeof res.then === "function") {
+                        res.then(() => {
+                            tryLockLandscape();
+                            setTimeout(fitCanvas, 120);
+                        }).catch(() => { tryLockLandscape(); });
+                    } else {
+                        tryLockLandscape();
+                    }
+                } catch (_) {
+                    tryLockLandscape();
+                }
+            } else {
+                tryLockLandscape();
+            }
+            setTimeout(fitCanvas, 150);
+        };
+
+        window.addEventListener("resize", fitCanvas);
+        window.addEventListener("orientationchange", () => {
+            setTimeout(fitCanvas, 100);
+            setTimeout(fitCanvas, 320);
+        });
+        document.addEventListener("fullscreenchange", () => setTimeout(fitCanvas, 80));
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener("resize", fitCanvas);
+        }
+        if (isMobile) {
+            const onFirstGesture = () => {
+                enterFullscreenLandscape();
+                document.removeEventListener("touchend", onFirstGesture);
+                document.removeEventListener("click", onFirstGesture);
+            };
+            document.addEventListener("touchend", onFirstGesture, { passive: true });
+            document.addEventListener("click", onFirstGesture, { passive: true });
+            if (rotatePill) {
+                rotatePill.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    enterFullscreenLandscape();
+                });
+            }
         }
 
         let fatalError = "";
@@ -305,9 +424,13 @@ LOADER_MARKUP = r"""
                 clearInterval(tickTimer);
                 if (barEl) barEl.style.width = "100%";
                 if (statusEl) statusEl.textContent = "Ready!";
+                fitCanvas();
                 requestAnimationFrame(() => {
                     loader.classList.add("fade-out");
-                    setTimeout(() => { loader.style.display = "none"; }, 350);
+                    setTimeout(() => {
+                        loader.style.display = "none";
+                        fitCanvas();
+                    }, 350);
                 });
             }
         }, 150);
@@ -317,8 +440,15 @@ LOADER_MARKUP = r"""
 
 
 def polish_html(html: str) -> str:
-    """Inject the CatHunter loading screen and mobile touch styles into Pygbag HTML."""
+    """Inject the CatHunter loading screen and mobile fullscreen/landscape styles."""
     out = html
+    out = out.replace(
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">',
+    )
+    out = out.replace('<meta name="viewport" content="height=device-height, initial-scale=1.0">\n', "")
+    out = out.replace('<meta name="viewport" content="height=device-height, initial-scale=1.0">', "")
+
     if "</style>" in out and "#cathunter-loader" not in out:
         out = out.replace("</style>", f"{LOADER_STYLE}\n    </style>", 1)
 

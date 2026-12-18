@@ -694,16 +694,25 @@ class TestCatHunterMechanics(unittest.TestCase):
         assert spec and spec.loader
         spec.loader.exec_module(mod)
 
-        sample = "<html><head><style>body { color: red; }</style></head><body><div id=\"infobox\">Loading</div><canvas id=\"canvas\"></canvas></body></html>"
+        sample = (
+            '<html><head><meta name="viewport" content="width=device-width, initial-scale=1.0">'
+            '<meta name="viewport" content="height=device-height, initial-scale=1.0">'
+            '<style>body { color: red; }</style></head>'
+            '<body><div id="infobox">Loading</div><canvas id="canvas"></canvas></body></html>'
+        )
         result = mod.polish_html(sample)
         self.assertIn('id="cathunter-loader"', result)
         self.assertIn("CAT HUNTER", result)
         self.assertIn("touch-action: none;", result)
+        self.assertIn("viewport-fit=cover", result)
+        self.assertIn("orientation.lock", result)
+        self.assertIn("orientationchange", result)
+        self.assertIn("fitCanvas", result)
         self.assertIn('id="infobox"', result)
-        # Ensure canvas/infobox are queried inside tickTimer (after full body parses)
+        # Ensure canvas/infobox are queried dynamically inside callbacks (never null before body parses)
         tick_idx = result.index("setInterval(")
-        self.assertGreater(result.index('document.getElementById("canvas")'), tick_idx)
-        self.assertGreater(result.index('document.getElementById("infobox")'), tick_idx)
+        self.assertGreater(result.index('document.getElementById("canvas")', tick_idx), tick_idx)
+        self.assertGreater(result.index('document.getElementById("infobox")', tick_idx), tick_idx)
         # Idempotent if invoked twice
         self.assertEqual(result.count('id="cathunter-loader"'), 1)
         self.assertEqual(mod.polish_html(result).count('id="cathunter-loader"'), 1)
