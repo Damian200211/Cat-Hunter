@@ -39,6 +39,7 @@ class LevelData:
     crumble_blocks: list[CrumbleBlock]
     moving_platforms: list[MovingPlatform]
     rats: list[MutatedRat]
+    one_way_rects: list[pygame.Rect] = field(default_factory=list)
     requires_boss_clear: bool = False
     hints: list[tuple[float, float, str]] = field(default_factory=list)
 
@@ -578,6 +579,7 @@ def load_level(index: int) -> LevelData:
     tiles: list[tuple[int, int, str]] = []
     spikes: list[pygame.Rect] = []
     acid_rects: list[pygame.Rect] = []
+    one_way_rects: list[pygame.Rect] = []
     checkpoints: list[pygame.Rect] = []
     crystals: list[DashCrystal] = []
     bounce_orbs: list[BounceOrb] = []
@@ -593,11 +595,14 @@ def load_level(index: int) -> LevelData:
             wy = gy * TILE_SIZE
             if ch == "#":
                 tiles.append((gx, gy, ch))
+            elif ch == "-":
+                one_way_rects.append(pygame.Rect(wx, wy, TILE_SIZE, 5))
+                tiles.append((gx, gy, ch))
             elif ch == "^":
-                spikes.append(pygame.Rect(wx + 2, wy + 9, TILE_SIZE - 4, 7))
+                spikes.append(pygame.Rect(wx + 3, wy + 10, TILE_SIZE - 6, 6))
                 tiles.append((gx, gy, ch))
             elif ch == "~":
-                acid_rects.append(pygame.Rect(wx, wy + 6, TILE_SIZE, TILE_SIZE - 6))
+                acid_rects.append(pygame.Rect(wx + 1, wy + 8, TILE_SIZE - 2, TILE_SIZE - 8))
                 tiles.append((gx, gy, ch))
             elif ch == "P":
                 player_spawn = (float(wx + 2), float(wy + TILE_SIZE - 14))
@@ -665,6 +670,7 @@ def load_level(index: int) -> LevelData:
         crumble_blocks=crumble_blocks,
         moving_platforms=moving_platforms,
         rats=rats,
+        one_way_rects=one_way_rects,
         requires_boss_clear=spec["requires_boss_clear"],
         hints=list(spec["hints"]),
     )

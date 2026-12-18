@@ -22,6 +22,7 @@ AIR_DECEL = 620.0
 
 # Jump & Gravity
 GRAVITY = 960.0
+FALL_GRAVITY_MULTIPLIER = 1.18  # Snappier downward arc (asymmetric gravity)
 HALF_GRAVITY_APEX_THRESHOLD = 42.0  # Hang time near jump peak
 MAX_FALL_SPEED = 195.0
 FAST_FALL_SPEED = 255.0

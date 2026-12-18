@@ -64,6 +64,8 @@ class SoundManager:
         return pygame.mixer.Sound(buffer=buf.tobytes())
 
     def _build_sounds(self) -> None:
+        self.sounds["step"] = self._synth(0.035, 165.0, 95.0, "noise", 0.07)
+        self.sounds["land"] = self._synth(0.065, 145.0, 58.0, "triangle", 0.14)
         self.sounds["jump"] = self._synth(0.11, 240.0, 520.0, "square", 0.16)
         self.sounds["walljump"] = self._synth(0.12, 310.0, 620.0, "square", 0.17)
         self.sounds["dash"] = self._synth(0.15, 580.0, 140.0, "noise", 0.22)

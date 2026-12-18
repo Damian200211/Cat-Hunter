@@ -1106,6 +1106,87 @@ class TestCatHunterMechanics(unittest.TestCase):
             self.assertFalse(hulk2.alive)
             self.assertEqual(game.player.health, 3)
 
+    def test_platformer_feel_juice_camera_hitboxes_and_one_way_platforms(self) -> None:
+        from cathunter.entities import Collectible, DashCrystal
+
+        # 1. Asymmetric gravity: downward acceleration exceeds upward gravity
+        p_rise = Player(100, 100)
+        p_rise.vy = -120.0
+        p_rise.update(1 / 60, InputState(jump_held=True), [], [], [])
+        dv_rise = p_rise.vy - (-120.0)
+        p_fall = Player(100, 100)
+        p_fall.vy = 100.0
+        p_fall.update(1 / 60, InputState(), [], [], [])
+        dv_fall = p_fall.vy - 100.0
+        self.assertGreater(dv_fall, dv_rise)
+
+        # 2. Toe corner correction nudges player smoothly up a 2px ledge lip without stopping
+        solids = [pygame.Rect(100, 112, 32, 16)]
+        p_toe = Player(87.0, 100)
+        p_toe.vx = 110.0
+        p_toe.vy = 5.0
+        p_toe.update(1 / 60, InputState(move_x=1), solids, [], [])
+        self.assertGreater(p_toe.vx, 0.0)
+        p_toe.update(1 / 60, InputState(move_x=1), solids, [], [])
+        self.assertTrue(p_toe.on_ground)
+        self.assertLessEqual(p_toe.y + p_toe.h, 112.0)
+
+        # 3. Running footsteps, dust puffs, and hard landing micro-shake
+        floor = [pygame.Rect(0, 200, 400, 16)]
+        particles = []
+        p_run = Player(40, 186)
+        p_run.on_ground = True
+        footstep_fired = False
+        for _ in range(25):
+            ev = p_run.update(1 / 60, InputState(move_x=1), floor, particles, [])
+            if ev.get("footstep"):
+                footstep_fired = True
+                break
+        self.assertTrue(footstep_fired)
+        self.assertGreater(len(particles), 0)
+
+        # Sound cues for step and land exist when audio builds
+        snd = SoundManager(enabled=True)
+        if snd.enabled:
+            self.assertIn("step", snd.sounds)
+            self.assertIn("land", snd.sounds)
+
+        # 4. Generous hitboxes vs shrunken enemy hurtbox
+        crys = DashCrystal(50, 50)
+        fish = Collectible("f", 80, 80)
+        rat = MutatedRat(120, 120, kind="stalker")
+        self.assertGreaterEqual(crys.rect.w, 16)
+        self.assertGreaterEqual(fish.rect.w, 16)
+        self.assertLess(rat.hurt_rect.w, rat.rect.w)
+        self.assertLess(rat.hurt_rect.h, rat.rect.h)
+
+        # 5. One-way jump-through platforms: jump up through, land on top, drop through with Down+Jump
+        one_ways = [pygame.Rect(40, 174, 64, 5)]
+        p_ow = Player(60, 186)
+        for f in range(18):
+            p_ow.update(1 / 60, InputState(jump_pressed=(f == 0), jump_held=True), floor, [], [], one_ways=one_ways)
+        self.assertLess(p_ow.y + p_ow.h, 174)
+        landed_ow = False
+        for _ in range(40):
+            p_ow.update(1 / 60, InputState(), floor, [], [], one_ways=one_ways)
+            if p_ow.on_ground and abs((p_ow.y + p_ow.h) - 174) <= 1:
+                landed_ow = True
+                break
+        self.assertTrue(landed_ow)
+        p_ow.update(1 / 60, InputState(move_y=1, jump_pressed=True), floor, [], [], one_ways=one_ways)
+        for _ in range(15):
+            p_ow.update(1 / 60, InputState(), floor, [], [], one_ways=one_ways)
+        self.assertGreater(p_ow.y + p_ow.h, 180)
+
+        # 6. Camera vertical damping resists small hop jerks inside deadzone
+        with tempfile.TemporaryDirectory() as tmp:
+            game = self._make_game(tmp)
+            game.start_new_game()
+            game.banner_timer = 0.0
+            start_cam_y = game.cam_y
+            game.step(1 / 60, InputState(jump_pressed=True))
+            self.assertLess(abs(game.cam_y - start_cam_y), 3.0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -356,6 +356,11 @@ def draw_level_tiles(
             continue
         if ch == "#":
             _draw_solid_tile(canvas, biome, style, gx, sx, sy, (gx, gy - 1) not in solid_coords)
+        elif ch == "-":
+            t_light, t_mid, t_dark = style["tile_light"], style["tile_mid"], style["tile_dark"]
+            pygame.draw.rect(canvas, t_dark, (sx, sy, TILE_SIZE, 5))
+            pygame.draw.rect(canvas, t_light, (sx, sy, TILE_SIZE, 2))
+            pygame.draw.line(canvas, t_mid, (sx + 2, sy + 3), (sx + TILE_SIZE - 3, sy + 3), 1)
         elif ch == "^":
             tip_col = _SPIKE_TIPS.get(biome, COL_SPIKE_TIP)
             pygame.draw.rect(canvas, (26, 26, 40), (sx, sy + TILE_SIZE - 2, TILE_SIZE, 2))

@@ -491,7 +491,7 @@ class Game:
                     self.player.bounce(BOUNCE_SPEED_Y, refill=True)
                     if killed:
                         self._handle_rat_defeat(rat)
-                elif self.player.combat_invuln_timer <= 0.0:
+                elif self.player.combat_invuln_timer <= 0.0 and pr.colliderect(rat.hurt_rect):
                     knock = -1 if pr.centerx < rr.centerx else 1
                     self._damage_player(knock_dir=knock, hazard_reset=False)
 
@@ -522,15 +522,24 @@ class Game:
                 break
 
     def _update_camera(self, dt: float) -> None:
-        look_x = self.player.facing * 36.0
+        look_x = self.player.facing * 26.0 + max(-22.0, min(22.0, self.player.vx * 0.16))
         target_cx = self.player.x + self.player.w / 2 + look_x - VIRTUAL_WIDTH / 2
-        target_cy = self.player.y + self.player.h / 2 - VIRTUAL_HEIGHT / 2
+        ideal_cy = self.player.y + self.player.h / 2 - VIRTUAL_HEIGHT / 2
         max_cx = max(0.0, float(self.level.width - VIRTUAL_WIDTH))
         max_cy = max(0.0, float(self.level.height - VIRTUAL_HEIGHT))
         target_cx = max(0.0, min(max_cx, target_cx))
-        target_cy = max(0.0, min(max_cy, target_cy))
+        ideal_cy = max(0.0, min(max_cy, ideal_cy))
         self.cam_x += (target_cx - self.cam_x) * min(1.0, dt * 7.5)
-        self.cam_y += (target_cy - self.cam_y) * min(1.0, dt * 7.5)
+
+        # Vertical deadzone + damping so small hops do not jerk the camera
+        dy = ideal_cy - self.cam_y
+        deadzone_y = 24.0
+        if self.player.on_ground:
+            self.cam_y += dy * min(1.0, dt * 5.5)
+        elif abs(dy) > deadzone_y:
+            edge_dy = dy - math.copysign(deadzone_y, dy)
+            self.cam_y += edge_dy * min(1.0, dt * 3.8)
+        self.cam_y = max(0.0, min(max_cy, self.cam_y))
 
     def step(self, dt: float, inp: InputState) -> None:
         """Advance one simulation tick (used both by main loop and unit tests)."""
@@ -586,10 +595,23 @@ class Game:
             cb.update(dt)
 
         solids = self._active_solids()
-        events = self.player.update(dt, inp, solids, self.particles, self.afterimages)
+        events = self.player.update(
+            dt,
+            inp,
+            solids,
+            self.particles,
+            self.afterimages,
+            one_ways=self.level.one_way_rects,
+        )
         for ev_name in ("jump", "walljump", "dash"):
             if events.get(ev_name):
                 self.sound.play(ev_name)
+        if events.get("footstep"):
+            self.sound.play("step")
+        if events.get("land"):
+            self.sound.play("land")
+            if float(events["land"]) > 175.0:
+                self.shake_mag = max(self.shake_mag, 1.8)
         if "hitstop" in events:
             self.hitstop_timer = float(events["hitstop"])
         if "shake" in events:

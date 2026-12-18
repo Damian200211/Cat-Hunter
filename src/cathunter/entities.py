@@ -31,6 +31,7 @@ from cathunter.constants import (
     DASH_END_SPEED,
     DASH_FREEZE_TIME,
     DASH_SPEED,
+    FALL_GRAVITY_MULTIPLIER,
     FAST_FALL_SPEED,
     GRAVITY,
     GROUND_ACCEL,
@@ -155,7 +156,7 @@ class DashCrystal:
 
     @property
     def rect(self) -> pygame.Rect:
-        return pygame.Rect(int(self.x) - 6, int(self.y) - 6, 12, 12)
+        return pygame.Rect(int(self.x) - 8, int(self.y) - 8, 16, 16)
 
     def collect(self) -> None:
         self.respawn_timer = CRYSTAL_RESPAWN_TIME
@@ -202,7 +203,7 @@ class BounceOrb:
 
     @property
     def rect(self) -> pygame.Rect:
-        return pygame.Rect(int(round(self.x)) - 8, int(round(self.y)) - 8, 16, 16)
+        return pygame.Rect(int(round(self.x)) - 9, int(round(self.y)) - 9, 18, 18)
 
     def trigger(self) -> None:
         self.respawn_timer = 1.6 if self.kind == "balloon" else 0.35
@@ -240,7 +241,7 @@ class Collectible:
 
     @property
     def rect(self) -> pygame.Rect:
-        return pygame.Rect(int(self.x) - 6, int(self.y) - 5, 12, 10)
+        return pygame.Rect(int(self.x) - 8, int(self.y) - 7, 16, 14)
 
     def reset_to_home(self) -> None:
         self.following = False
@@ -364,6 +365,12 @@ class MovingPlatform:
     def rect(self) -> pygame.Rect:
         return pygame.Rect(int(round(self.x)), int(round(self.y)), self.w, self.h)
 
+    @property
+    def hurt_rect(self) -> pygame.Rect:
+        """Slightly shrunken enemy hurtbox for fair player contact forgiveness."""
+        r = self.rect
+        return r.inflate(-2 if r.width > 6 else 0, -2 if r.height > 6 else 0)
+
     def update(self, dt: float) -> None:
         dist = math.hypot(self.end_x - self.start_x, self.end_y - self.start_y)
         if dist < 1e-3:
@@ -485,6 +492,12 @@ class MutatedRat:
     @property
     def rect(self) -> pygame.Rect:
         return pygame.Rect(int(round(self.x)), int(round(self.y)), self.w, self.h)
+
+    @property
+    def hurt_rect(self) -> pygame.Rect:
+        """Slightly shrunken enemy hurtbox for fair player contact forgiveness."""
+        r = self.rect
+        return r.inflate(-2 if r.width > 6 else 0, -2 if r.height > 6 else 0)
 
     @property
     def spiked_top(self) -> bool:
@@ -841,11 +854,19 @@ class Player:
         self.land_timer = 0.0
         self.afterimage_timer = 0.0
         self.wall_dust_timer = 0.0
+        self.step_fx_timer = 0.0
+        self.drop_through_timer = 0.0
         self.bounce_launch_protect = False
 
     @property
     def rect(self) -> pygame.Rect:
         return pygame.Rect(int(round(self.x)), int(round(self.y)), self.w, self.h)
+
+    @property
+    def hurt_rect(self) -> pygame.Rect:
+        """Slightly shrunken enemy hurtbox for fair player contact forgiveness."""
+        r = self.rect
+        return r.inflate(-2 if r.width > 6 else 0, -2 if r.height > 6 else 0)
 
     @property
     def is_dashing(self) -> bool:
@@ -880,6 +901,8 @@ class Player:
         self.squash_x = 1.0
         self.squash_y = 1.0
         self.land_timer = 0.0
+        self.step_fx_timer = 0.0
+        self.drop_through_timer = 0.0
         if full_heal:
             self.health = MAX_HEALTH
             self.invuln_timer = 0.0
@@ -902,10 +925,18 @@ class Player:
             return -1
         return 0
 
-    def _check_on_ground(self, solids: list[pygame.Rect]) -> bool:
+    def _check_on_ground(
+        self,
+        solids: list[pygame.Rect],
+        one_ways: list[pygame.Rect] | None = None,
+    ) -> bool:
         r = self.rect
         probe = pygame.Rect(r.left + 1, r.bottom, r.width - 2, 1)
-        return any(probe.colliderect(s) for s in solids)
+        if any(probe.colliderect(s) for s in solids):
+            return True
+        if one_ways and self.vy >= 0.0 and self.drop_through_timer <= 0.0:
+            return any(probe.colliderect(ow) and r.bottom <= ow.top + 3 for ow in one_ways)
+        return False
 
     def _spawn_dust(self, particles: list[Particle], count: int, color: tuple[int, int, int] = COL_CAT_WHITE) -> None:
         cx = self.x + self.w / 2
@@ -1033,6 +1064,7 @@ class Player:
         solids: list[pygame.Rect],
         particles: list[Particle],
         afterimages: list[DashAfterimage],
+        one_ways: list[pygame.Rect] | None = None,
     ) -> dict[str, bool | float]:
         """Advance player physics by `dt` seconds and return event triggers."""
         events: dict[str, bool | float] = {}
@@ -1042,6 +1074,8 @@ class Player:
         self.anim_time += dt
         if self.land_timer > 0.0:
             self.land_timer = max(0.0, self.land_timer - dt)
+        if self.drop_through_timer > 0.0:
+            self.drop_through_timer = max(0.0, self.drop_through_timer - dt)
         self.squash_x = _approach(self.squash_x, 1.0, dt * 5.0)
         self.squash_y = _approach(self.squash_y, 1.0, dt * 5.0)
 
@@ -1068,7 +1102,14 @@ class Player:
             self.dash_buffer_timer = max(0.0, self.dash_buffer_timer - dt)
 
         self.was_on_ground = self.on_ground
-        self.on_ground = self._check_on_ground(solids)
+        solid_ground = self._check_on_ground(solids)
+        self.on_ground = solid_ground or self._check_on_ground(solids, one_ways)
+        if self.on_ground and not solid_ground and inp.move_y > 0 and inp.jump_pressed:
+            self.drop_through_timer = 0.16
+            self.jump_buffer_timer = 0.0
+            self.coyote_timer = 0.0
+            self.on_ground = False
+            self.y += 2.0
         self.wall_dir = self._detect_wall(solids)
 
         if self.on_ground:
@@ -1147,6 +1188,26 @@ class Player:
                     if self.on_ground:
                         rate = GROUND_ACCEL if inp.move_x != 0 else GROUND_DECEL
                         self.vx = _approach(self.vx, target_vx, rate * dt)
+                        if abs(self.vx) > 55.0 and inp.move_x != 0:
+                            self.step_fx_timer -= dt
+                            if self.step_fx_timer <= 0.0:
+                                self.step_fx_timer = 0.17
+                                events["footstep"] = True
+                                particles.append(
+                                    Particle(
+                                        self.x + self.w / 2 - self.facing * 3,
+                                        self.y + self.h - 1,
+                                        -self.facing * random.uniform(14, 34),
+                                        random.uniform(-22, -6),
+                                        random.uniform(0.14, 0.22),
+                                        0.22,
+                                        COL_CAT_WHITE,
+                                        size=1,
+                                        gravity=55.0,
+                                    )
+                                )
+                        else:
+                            self.step_fx_timer = min(self.step_fx_timer, 0.04)
                     else:
                         # Keep overspeed from superjump/wavedash if moving same direction
                         if abs(self.vx) > MAX_RUN_SPEED and math.copysign(1, self.vx) == inp.move_x:
@@ -1155,11 +1216,11 @@ class Player:
                             rate = AIR_ACCEL if inp.move_x != 0 else AIR_DECEL
                             self.vx = _approach(self.vx, target_vx, rate * dt)
 
-                # Gravity with Celeste apex hang time & fast-fall
+                # Asymmetric gravity with Celeste apex hang time & fast-fall
                 if not self.on_ground:
-                    grav = GRAVITY
+                    grav = GRAVITY * FALL_GRAVITY_MULTIPLIER if self.vy > HALF_GRAVITY_APEX_THRESHOLD else GRAVITY
                     if abs(self.vy) < HALF_GRAVITY_APEX_THRESHOLD and inp.jump_held:
-                        grav *= 0.5
+                        grav = GRAVITY * 0.5
                     max_fall = FAST_FALL_SPEED if inp.move_y > 0 else MAX_FALL_SPEED
                     # Wall slide when pressing into wall and falling
                     if self.wall_dir != 0 and inp.move_x == self.wall_dir and self.vy > 0.0:
@@ -1203,19 +1264,22 @@ class Player:
                 self.vy *= max(0.35, 1.0 - (1.0 - JUMP_CUT_MULTIPLIER) * min(1.0, dt * 16.0))
 
         # Axis-separated movement + Celeste corner correction
+        pre_land_vy = self.vy
         self._move_x(self.vx * dt, solids)
-        self._move_y(self.vy * dt, solids)
+        self._move_y(self.vy * dt, solids, one_ways)
 
-        # Trigger landing animation & dust on the exact touchdown frame
+        # Trigger landing animation, audio, & dust on the exact touchdown frame
         if self.on_ground and not self.was_on_ground:
             self.coyote_timer = COYOTE_TIME
             self.stamina = MAX_STAMINA
             if not self.is_dashing:
                 self.has_dash = True
-            self.squash_x = 1.32
-            self.squash_y = 0.70
+            hard_land = pre_land_vy > 175.0
+            self.squash_x = 1.38 if hard_land else 1.30
+            self.squash_y = 0.66 if hard_land else 0.72
             self.land_timer = 0.13
-            self._spawn_dust(particles, 6)
+            events["land"] = max(1.0, pre_land_vy)
+            self._spawn_dust(particles, 8 if hard_land else 5)
 
         return events
 
@@ -1224,6 +1288,13 @@ class Player:
         r = self.rect
         for s in solids:
             if r.colliderect(s):
+                # Toe/ledge corner nudge: step smoothly onto ledge if clipping only bottom 1-3px while falling/running
+                if not self.climbing and self.vy >= -20.0:
+                    for nudge in (-1, -2, -3):
+                        test_r = r.move(0, nudge)
+                        if not any(test_r.colliderect(sol) for sol in solids):
+                            self.y += nudge
+                            return
                 # Vertical corner nudge when dashing horizontally near platform edge
                 if self.is_dashing:
                     for nudge in (1, -1, 2, -2, 3, -3, 4, -4):
@@ -1238,7 +1309,13 @@ class Player:
                 self.vx = 0.0
                 r = self.rect
 
-    def _move_y(self, amount: float, solids: list[pygame.Rect]) -> None:
+    def _move_y(
+        self,
+        amount: float,
+        solids: list[pygame.Rect],
+        one_ways: list[pygame.Rect] | None = None,
+    ) -> None:
+        prev_bottom = self.rect.bottom
         self.y += amount
         r = self.rect
         for s in solids:
@@ -1257,6 +1334,13 @@ class Player:
                     self.vy = 0.0
                     self.on_ground = True
                 r = self.rect
+        if one_ways and amount >= 0.0 and self.drop_through_timer <= 0.0:
+            for ow in one_ways:
+                if prev_bottom <= ow.top + 3 and r.colliderect(ow):
+                    self.y = ow.top - self.h
+                    self.vy = 0.0
+                    self.on_ground = True
+                    r = self.rect
         if self.y < 2.0:
             self.y = 2.0
             if self.vy < 0.0:
