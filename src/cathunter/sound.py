@@ -57,6 +57,7 @@ class SoundManager:
                 self._web_window.chSetActMusic(act, self.muted)
         elif not self.muted:
             try:
+                pygame.mixer.music.stop()
                 pygame.mixer.music.load(str(AUDIO / f"theme{act}.mp3"))
                 pygame.mixer.music.play(loops=-1, fade_ms=350)
             except (OSError, pygame.error):

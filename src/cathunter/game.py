@@ -309,10 +309,7 @@ class Game:
         self.hitstop_timer = 0.0
         self._in_gravity_field = False
         self.banner_timer = 2.4
-        has_boss = self.level.requires_boss_clear and any(
-            r.alive and r.kind in ("rat_king", "rat_overlord") for r in self.level.rats
-        )
-        self.sound.set_act(BOSS_THEME if has_boss else (index // 3 + 1))
+        self.sound.set_act(index // 3 + 1)
         self._snap_camera()
         if index > 0:
             self.cam_y = max(0.0, self.cam_y - 18.0)
@@ -595,6 +592,8 @@ class Game:
             rat.update(dt, solids, pr, self.projectiles, on_spit=lambda: self.sound.play("spit"))
             if not was_tele and rat.telegraph_timer > 0.0 and rat.kind in ("rat_king", "rat_overlord"):
                 self.sound.play("boss_warn")
+            if rat.alive and rat.engaged and rat.kind in ("rat_king", "rat_overlord") and self.sound.current_act != BOSS_THEME:
+                self.sound.set_act(BOSS_THEME)
             if not rat.alive:
                 continue
             rr = rat.rect

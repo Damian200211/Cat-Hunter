@@ -292,7 +292,7 @@ LOADER_MARKUP = r"""
         const bankData = fetch("audio/cues.wav").then(r => r.arrayBuffer()).catch(() => null);
         let bank = null;
         const playing = new Set();
-        let music = null, theme = null, muted = false;
+        let music = null, theme = null, muted = false, musicToken = 0;
         const decode = async file => {
             const res = await fetch("audio/" + file);
             if (!res.ok) throw Error(res.status);
@@ -321,15 +321,20 @@ LOADER_MARKUP = r"""
             if (muted) for (const cue of playing) cue.stop();
             const next = muted ? null : Number(act);
             if (!audioCtx || next === theme) return;
+            const tok = ++musicToken;
             theme = next;
             if (music) {
-                music.stop();
+                try { music.stop(); } catch (_) {}
                 music = null;
             }
             if (muted) return;
             try {
                 const buffer = await decode("theme" + next + ".mp3");
-                if (theme !== next || music) return;
+                if (tok !== musicToken || theme !== next) return;
+                if (music) {
+                    try { music.stop(); } catch (_) {}
+                    music = null;
+                }
                 music = audioCtx.createBufferSource();
                 music.buffer = buffer;
                 music.loop = true;
@@ -339,7 +344,7 @@ LOADER_MARKUP = r"""
                 music.connect(gain);
                 gain.connect(audioCtx.destination);
                 music.start();
-            } catch (e) { if (theme === next) theme = null; }
+            } catch (e) { if (tok === musicToken && theme === next) theme = null; }
         };
         const unlockAudio = () => { window.chUnlockAudio(); };
         ["touchend", "pointerup", "mouseup", "click", "keydown"].forEach((ev) => {
