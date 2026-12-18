@@ -263,7 +263,8 @@ LOADER_MARKUP = r"""
             const elapsedSec = Math.floor((Date.now() - startMs) / 1000);
             const boxHidden = infobox && infobox.style.display === "none";
             const canvasReady = canvas && canvas.width > 1 && canvas.height > 1;
-            const gameReady = window.__cathunter_ready === true || (canvasReady && (boxHidden || window.python));
+            const pyEnteredLoop = lastPyLine.includes("CH: entering main loop");
+            const gameReady = window.__cathunter_ready === true || (canvasReady && (boxHidden || window.python || pyEnteredLoop));
 
             if (pgProgress && Number(pgProgress.max) > 0 && Number(pgProgress.value) > 0) {
                 const realPct = Math.round((Number(pgProgress.value) / Number(pgProgress.max)) * 100);
@@ -281,8 +282,10 @@ LOADER_MARKUP = r"""
                 if (fatalError) {
                     statusEl.textContent = "Error: " + fatalError;
                     if (actionsEl) actionsEl.classList.add("visible");
+                } else if (lastPyLine.startsWith("CH:")) {
+                    statusEl.textContent = lastPyLine.replace(/^CH:\s*/, "");
                 } else if (boxHidden && !gameReady) {
-                    statusEl.textContent = lastPyLine || `Starting game engine... (${elapsedSec}s)`;
+                    statusEl.textContent = `Starting game engine... (${elapsedSec}s)`;
                 } else if (rawInfo && rawInfo !== "Loading, please wait ...") {
                     statusEl.textContent = rawInfo;
                 } else if (rawStatus) {
@@ -291,9 +294,9 @@ LOADER_MARKUP = r"""
             }
 
             if (hintEl && elapsedSec >= 12 && !gameReady) {
-                hintEl.textContent = `Still working (${elapsedSec}s)... compiling WASM & pygame-ce`;
+                hintEl.textContent = `Compiling WebAssembly & pygame-ce (${elapsedSec}s)... almost ready`;
             }
-            if (actionsEl && elapsedSec >= 25 && !gameReady) {
+            if (actionsEl && elapsedSec >= 45 && !gameReady) {
                 actionsEl.classList.add("visible");
             }
 
