@@ -988,41 +988,55 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertTrue(reached_exit)
 
     def test_wall_jump_shafts_require_left_right_kicks(self) -> None:
-        cases = [(2, 21, 17, 20, 5, 9), (8, 28, 24, 27, 5, 9), (12, 33, 29, 32, 5, 9)]
+        cases = [(2, 21, 17, 22, 4, 6), (8, 28, 24, 29, 4, 6), (12, 33, 29, 34, 4, 6)]
         for idx, rw_col, lw_col, exit_col, exit_row, rw_top in cases:
             lvl = load_level(idx)
             solids = list(lvl.solid_rects)
 
-            # Left shaft wall seals cleanly all the way to top row (cannot climb/dash over it)
+            # Both shaft dividers enforce kicks: left sealed to top row, right too tall (rw_top <= 6) to single-wall climb+dash
             top_tiles = {gx for gx, gy, ch in lvl.tiles if ch == "#" and gy in (0, 1, 2)}
             self.assertIn(lw_col, top_tiles, f"Level {idx + 1} left shaft wall is not sealed to top")
+            rw_tiles = {gy for gx, gy, ch in lvl.tiles if ch == "#" and gx == rw_col}
+            self.assertLessEqual(min(rw_tiles), 6, f"Level {idx + 1} right shaft wall must reach row 6 or higher")
 
-            # Climbing only the right wall cannot reach the upper exit ledge
+            # Climbing + climb-jumping + upward dashing on the right wall alone cannot clear or stand on rw_col
             cheesed = False
-            p_right = Player((rw_col - 1) * 16 + 4, rw_top * 16 + 16)
-            for f in range(120):
-                inp = InputState(move_x=1, move_y=-1, grab_held=(f < 25), jump_pressed=(f == 28), jump_held=(28 <= f <= 44))
-                p_right.update(1 / 60, inp, solids, [], [])
-                if p_right.on_ground and p_right.x >= exit_col * 16 and p_right.y <= exit_row * 16:
-                    cheesed = True
-            self.assertFalse(cheesed, f"Level {idx + 1} shaft was climbable on right wall alone")
+            for grab_t in (10, 14, 18):
+                for dash_t in (32, 40, 48):
+                    p_right = Player((rw_col - 1) * 16 + 4, 15 * 16 - 14)
+                    for f in range(110):
+                        jp = (f == 0) or (f == grab_t + 16)
+                        jh = (f < grab_t) or (grab_t + 16 <= f < grab_t + 34)
+                        dp = (f == dash_t)
+                        inp = InputState(
+                            move_x=1,
+                            move_y=-1,
+                            grab_held=(f >= grab_t and not dp),
+                            jump_pressed=jp,
+                            jump_held=jh,
+                            dash_pressed=dp,
+                        )
+                        p_right.update(1 / 60, inp, solids, [], [], gravity_scale=lvl.gravity_scale)
+                        if p_right.on_ground and p_right.y + p_right.h <= rw_top * 16 + 1 and p_right.x >= rw_col * 16 - 8:
+                            cheesed = True
+            self.assertFalse(cheesed, f"Level {idx + 1} right shaft wall was climbable on right side alone")
 
             # Alternating right <-> left wall kicks clears the shaft cleanly
-            p2 = Player((rw_col - 1) * 16 + 4, (rw_top + 1) * 16)
+            p2 = Player((rw_col - 1) * 16 + 4, (rw_top + 2) * 16)
             phase = "kick_left"
             hit_left = False
             reached_exit = False
             t = 0
-            for _ in range(240):
+            for _ in range(300):
                 t += 1
                 if phase == "kick_left":
-                    p2.update(1 / 60, InputState(move_x=-1, jump_pressed=(t <= 2), jump_held=(t <= 16)), solids, [], [])
+                    p2.update(1 / 60, InputState(move_x=-1, jump_pressed=(t <= 2), jump_held=(t <= 16)), solids, [], [], gravity_scale=lvl.gravity_scale)
                     if p2.wall_dir == -1 and p2.x <= (lw_col + 1) * 16 + 2:
                         hit_left = True
                         phase, t = "kick_right", 0
                 else:
                     mx = 1 if p2.x < (exit_col + 1.5) * 16 else 0
-                    p2.update(1 / 60, InputState(move_x=mx, jump_pressed=(t <= 2), jump_held=(t <= 16)), solids, [], [])
+                    p2.update(1 / 60, InputState(move_x=mx, jump_pressed=(t <= 2), jump_held=(t <= 16)), solids, [], [], gravity_scale=lvl.gravity_scale)
                     if p2.on_ground and exit_col * 16 - 4 <= p2.x <= (exit_col + 4) * 16 and p2.y <= exit_row * 16:
                         reached_exit = True
                         break
