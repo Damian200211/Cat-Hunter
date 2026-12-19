@@ -8,6 +8,9 @@ import shutil
 import sys
 import wave
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from loader_art import intro_css
+
 LOADER_STYLE = """
         html, body {
             background-color: #0b0e18 !important;
@@ -38,16 +41,14 @@ LOADER_STYLE = """
             left: 50%;
             transform: translateX(-50%);
             z-index: 99980;
-            background: rgba(12, 18, 36, 0.92);
-            color: #ffdc4e;
-            border: 1.5px solid #48d2ff;
-            border-radius: 999px;
+            background: #0e0c24;
+            color: #fff5d3;
+            border-bottom: 2px solid #ffc257;
             padding: 7px 14px;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             font-size: 11px;
             font-weight: 700;
             white-space: nowrap;
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
             pointer-events: none;
         }
 
@@ -61,177 +62,166 @@ LOADER_STYLE = """
         }
 
         #cathunter-loader {
+            /* Scale from a 270px-tall scene, with space for the skyline on narrow phones. */
+            --px: min(.37vh, .63vw);
+            --ground: 75%;
             position: fixed;
             inset: 0;
             z-index: 99990;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-            background: radial-gradient(circle at 50% 35%, #1c2440 0%, #0b0e18 75%);
-            color: #eef2ff;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            text-align: center;
-            transition: opacity 0.35s ease;
-        }
-
-        #cathunter-loader.fade-out {
-            opacity: 0;
-            pointer-events: none;
-        }
-
-        .ch-card {
-            width: min(440px, 92vw);
-            background: rgba(15, 20, 34, 0.92);
-            border: 2px solid #48d2ff;
-            border-radius: 12px;
-            padding: 24px 22px 20px;
-            box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65), 0 0 24px rgba(72, 210, 255, 0.16);
-        }
-
-        .ch-mascot {
-            width: 72px;
-            height: 72px;
-            margin: 0 auto 10px;
-            animation: ch-bob 1.4s ease-in-out infinite;
-            image-rendering: pixelated;
-        }
-
-        @keyframes ch-bob {
-            0%, 100% { transform: translateY(0px); }
-            50% { transform: translateY(-6px); }
-        }
-
-        .ch-title {
-            margin: 0;
-            font-size: clamp(24px, 5vw, 32px);
-            font-weight: 800;
-            letter-spacing: 3px;
-            color: #ffdc4e;
-            text-shadow: 0 3px 0 #1f142b;
-        }
-
-        .ch-subtitle {
-            margin: 4px 0 18px;
-            font-size: 12px;
-            letter-spacing: 1.5px;
-            color: #9bb4e8;
-            text-transform: uppercase;
-        }
-
-        .ch-bar-wrap {
-            width: 100%;
-            height: 12px;
-            background: #080b14;
-            border: 1px solid #354770;
-            border-radius: 999px;
             overflow: hidden;
-            margin-bottom: 10px;
+            background: #0e0c24;
+            color: #fff5d3;
+            font: bold clamp(12px, 2.1vh, 20px) monospace;
+            text-align: center;
+            image-rendering: pixelated;
+            transition: opacity .32s ease-out;
         }
-
-        .ch-bar-fill {
-            position: relative;
-            height: 100%;
-            width: 14%;
-            background: linear-gradient(90deg, #48d2ff 0%, #ffdc4e 60%, #48d2ff 100%);
-            background-size: 200% 100%;
-            border-radius: 999px;
-            transition: width 0.25s ease;
-            animation: ch-shimmer 1.4s linear infinite;
+        #cathunter-loader.fade-out { opacity: 0; pointer-events: none; }
+        .ch-scene {
+            position: absolute;
+            inset: 0 0 auto;
+            height: var(--ground);
+            background: var(--sky) center bottom / cover no-repeat;
         }
-
-        @keyframes ch-shimmer {
-            0% { background-position: 200% 0; }
-            100% { background-position: 0% 0; }
+        .ch-moon {
+            position: absolute;
+            right: 8%;
+            top: 8%;
+            width: calc(66 * var(--px));
+            aspect-ratio: 1;
+            background: var(--moon) center / contain no-repeat;
         }
-
-        .ch-status {
-            font-size: 12px;
-            color: #d8e4ff;
-            min-height: 18px;
-            margin-bottom: 6px;
-            word-break: break-word;
+        .ch-logo {
+            position: absolute;
+            top: 43%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: min(84vw, 79vh);
+            aspect-ratio: 246 / 119;
+            background: var(--logo) center / contain no-repeat;
         }
-
-        .ch-hint {
-            font-size: 11px;
-            color: #7c92c4;
-            min-height: 16px;
-            margin-bottom: 12px;
+        .ch-street {
+            --length: calc(512 * var(--px));
+            position: absolute;
+            bottom: 0;
+            width: calc(100% + var(--length));
+            height: calc(84 * var(--px));
+            background: var(--far) left bottom / var(--length) 100% repeat-x;
+            animation: ch-scroll 72s linear infinite;
         }
-
-        .ch-actions {
-            display: none;
-            gap: 10px;
-            justify-content: center;
-            margin-bottom: 12px;
+        .ch-near { background-image: var(--near); animation-duration: 24s; }
+        .ch-roof {
+            --length: calc(96 * var(--px));
+            top: 100%;
+            height: calc(24 * var(--px));
+            background-image: var(--roof);
+            animation-duration: 1s;
         }
-
-        .ch-actions.visible {
-            display: flex;
+        @keyframes ch-scroll { to { transform: translateX(calc(-1 * var(--length))); } }
+        .ch-cat {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            width: calc(48 * var(--px));
+            height: calc(36 * var(--px));
+            margin-left: calc(-36 * var(--px));
+            background: var(--cat) 0 0 / auto 100% repeat-x;
+            animation: ch-gallop var(--cycle) steps(var(--frames)) infinite;
         }
-
+        @keyframes ch-gallop { to { background-position-x: calc(-48 * var(--frames) * var(--px)); } }
+        .ch-fish {
+            position: absolute;
+            bottom: calc(6 * var(--px));
+            left: calc(50% + 16 * var(--px));
+            width: calc(24 * var(--px));
+            height: calc(20 * var(--px));
+            background: var(--fish) center / contain no-repeat;
+            animation: ch-hop .72s ease-in-out alternate infinite;
+        }
+        @keyframes ch-hop { to { transform: translateY(calc(-4 * var(--px))); } }
+        .ch-caption {
+            position: absolute;
+            top: 90%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: min(92%, 40em);
+        }
+        #ch-status { letter-spacing: .2em; text-transform: uppercase; }
+        #ch-status::after {
+            content: "";
+            position: absolute;
+            margin: .8em 0 0 .35em;
+            width: .2em;
+            height: .2em;
+            background: #ffc257;
+            animation: ch-dots 1.2s steps(1) infinite;
+        }
+        @keyframes ch-dots {
+            33% { box-shadow: .5em 0 #ffc257; }
+            66% { box-shadow: .5em 0 #ffc257, 1em 0 #ffc257; }
+        }
+        #ch-track {
+            margin: .75em auto 0;
+            width: min(56vw, 15em);
+            height: max(3px, var(--px));
+            background: #41315c;
+        }
+        #ch-bar-fill { height: 100%; background: #ffc257; }
+        .ch-actions { display: none; }
+        .ch-retry .ch-actions { display: flex; gap: 1em; justify-content: center; margin-top: .65em; }
+        .ch-retry #ch-status { text-transform: none; letter-spacing: normal; }
+        .ch-retry #ch-status::after, .ch-retry #ch-track { display: none; }
+        .ch-retry .ch-caption {
+            top: auto;
+            bottom: max(3%, env(safe-area-inset-bottom));
+            transform: translateX(-50%);
+            background: #0e0c24;
+            padding: .75em 0 0;
+        }
         .ch-btn {
-            background: #1a2442;
-            color: #eef2ff;
-            border: 1px solid #48d2ff;
-            border-radius: 6px;
-            padding: 6px 12px;
-            font-family: inherit;
-            font-size: 11px;
-            font-weight: 700;
+            padding: .55em 1.1em;
+            background: #ffc257;
+            border: none;
+            color: #0e0c24;
+            font: inherit;
             cursor: pointer;
             text-decoration: none;
         }
-
-        .ch-tips {
-            border-top: 1px solid rgba(110, 140, 210, 0.25);
-            padding-top: 12px;
-            font-size: 11px;
-            line-height: 1.55;
-            color: #8ea2cc;
+        .ch-btn:focus-visible { outline: 2px solid #fff5d3; outline-offset: 3px; }
+        @media (max-aspect-ratio: 7/5) {
+            .ch-moon { right: 2%; top: 2%; width: min(18vw, 17vh); }
+            .ch-logo { width: min(84vw, 70vh); }
         }
-
-        .ch-tips strong {
-            color: #48d2ff;
+        @media (max-aspect-ratio: 4/5) {
+            .ch-moon { right: 4%; top: 4%; width: 18vw; }
+            .ch-logo { top: 49%; }
+            .ch-caption { top: 87%; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #cathunter-loader *, #ch-status::after { animation: none; }
+            #cathunter-loader { transition: none; }
         }
 """
 
 LOADER_MARKUP = r"""
-    <div id="cathunter-loader" aria-live="polite">
-        <div class="ch-card">
-            <svg class="ch-mascot" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
-                <rect x="4" y="1" width="2" height="3" fill="#0d0e14"/>
-                <rect x="10" y="1" width="2" height="3" fill="#0d0e14"/>
-                <rect x="5" y="2" width="1" height="2" fill="#f78da7"/>
-                <rect x="10" y="2" width="1" height="2" fill="#f78da7"/>
-                <rect x="4" y="4" width="8" height="5" fill="#0d0e14"/>
-                <rect x="5" y="5" width="2" height="2" fill="#ffd93b"/>
-                <rect x="9" y="5" width="2" height="2" fill="#ffd93b"/>
-                <rect x="6" y="6" width="1" height="1" fill="#0d0e14"/>
-                <rect x="9" y="6" width="1" height="1" fill="#0d0e14"/>
-                <rect x="5" y="9" width="6" height="5" fill="#0d0e14"/>
-                <rect x="6" y="9" width="4" height="1" fill="#e82a36"/>
-                <rect x="7" y="10" width="2" height="3" fill="#f5f7ff"/>
-                <rect x="2" y="11" width="3" height="2" fill="#0d0e14"/>
-                <rect x="5" y="14" width="2" height="1" fill="#f5f7ff"/>
-                <rect x="9" y="14" width="2" height="1" fill="#f5f7ff"/>
-            </svg>
-            <h1 class="ch-title">CAT HUNTER</h1>
-            <p class="ch-subtitle">The Journey to the Top</p>
-            <div class="ch-bar-wrap">
-                <div class="ch-bar-fill" id="ch-bar-fill"></div>
+    <div id="cathunter-loader">
+        <div class="ch-scene" aria-hidden="true">
+            <div class="ch-moon"></div>
+            <div class="ch-street"></div>
+            <div class="ch-street ch-near"></div>
+            <div class="ch-street ch-roof"></div>
+            <div class="ch-logo"></div>
+            <div class="ch-cat"></div>
+            <div class="ch-fish"></div>
+        </div>
+        <div class="ch-caption" role="group" aria-label="CAT HUNTER">
+            <div role="status" id="ch-status">Loading</div>
+            <div id="ch-track" role="progressbar" aria-label="Download" hidden>
+                <div id="ch-bar-fill"></div>
             </div>
-            <div class="ch-status" id="ch-status">Downloading Python WebAssembly runtime...</div>
-            <div class="ch-hint" id="ch-hint">First load downloads ~21 MB (cached afterward)</div>
-            <div class="ch-actions" id="ch-actions">
-                <button class="ch-btn" type="button" onclick="window.location.reload()">Reload</button>
-                <a class="ch-btn" href="?-i">Debug Console</a>
-            </div>
-            <div class="ch-tips">
-                <div><strong>Desktop:</strong> Arrows / WASD &bull; Space Jump &bull; X Dash &bull; C Bite &bull; Shift Climb</div>
-                <div><strong>Mobile:</strong> Tap anywhere to activate virtual D-pad &amp; buttons</div>
+            <div class="ch-actions">
+                <button class="ch-btn" type="button" onclick="window.location.reload()">Retry</button>
+                <a class="ch-btn" href="?-i">Debug console</a>
             </div>
         </div>
     </div>
@@ -353,8 +343,7 @@ LOADER_MARKUP = r"""
 
         const loader = document.getElementById("cathunter-loader");
         const statusEl = document.getElementById("ch-status");
-        const hintEl = document.getElementById("ch-hint");
-        const actionsEl = document.getElementById("ch-actions");
+        const track = document.getElementById("ch-track");
         const barEl = document.getElementById("ch-bar-fill");
         const rotatePill = document.getElementById("ch-rotate-pill");
 
@@ -464,7 +453,7 @@ LOADER_MARKUP = r"""
         }
 
         let fatalError = "";
-        let lastPyLine = "";
+        let firstFrame = false;
         let hookedVt = false;
 
         window.addEventListener("error", (e) => {
@@ -486,9 +475,9 @@ LOADER_MARKUP = r"""
                 if (typeof chunk === "string") {
                     const clean = chunk.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").trim();
                     if (clean) {
-                        lastPyLine = clean.split(/[\r\n]+/).pop() || lastPyLine;
+                        if (clean.includes("CH: first frame")) firstFrame = true;
                         if (/Error|Exception|Traceback/i.test(clean)) {
-                            fatalError = lastPyLine;
+                            fatalError = clean;
                             console.error("[CatHunter Python]", clean);
                         } else if (clean.startsWith("CH:")) {
                             console.log("[CatHunter]", clean);
@@ -500,68 +489,44 @@ LOADER_MARKUP = r"""
         };
 
         const startMs = Date.now();
-        let pct = 12;
 
         const tickTimer = setInterval(() => {
             hookPythonTerminal();
             const infobox = document.getElementById("infobox");
-            const pgStatus = document.getElementById("status");
-            const pgProgress = document.getElementById("progress");
+            const progress = document.getElementById("progress");
             const canvas = document.getElementById("canvas");
+            const elapsed = Date.now() - startMs;
 
-            const elapsedSec = Math.floor((Date.now() - startMs) / 1000);
-            const boxHidden = Boolean(infobox && infobox.style.display === "none");
-            const canvasReady = Boolean(canvas && canvas.width > 1 && canvas.height > 1);
-            const pyEnteredLoop = lastPyLine.includes("CH: entering main loop");
-            const gameReady = window.__cathunter_ready === true || (canvasReady && (boxHidden || Boolean(window.python) || pyEnteredLoop));
-
-            if (pgProgress && Number(pgProgress.max) > 0 && Number(pgProgress.value) > 0) {
-                const realPct = Math.round((Number(pgProgress.value) / Number(pgProgress.max)) * 100);
-                pct = Math.max(pct, Math.min(94, realPct));
-            } else if (pct < 86) {
-                pct += 2;
-            } else if (boxHidden && pct < 96) {
-                pct += 1;
-            }
-            if (barEl) barEl.style.width = pct + "%";
-
-            const rawInfo = (infobox && infobox.innerText && infobox.innerText.trim()) || "";
-            const rawStatus = (pgStatus && pgStatus.innerText && pgStatus.innerText.trim()) || "";
-            if (statusEl) {
-                if (fatalError) {
-                    statusEl.textContent = "Error: " + fatalError;
-                    if (actionsEl) actionsEl.classList.add("visible");
-                } else if (lastPyLine.startsWith("CH:")) {
-                    statusEl.textContent = lastPyLine.replace(/^CH:\s*/, "");
-                } else if (boxHidden && !gameReady) {
-                    statusEl.textContent = `Starting game engine... (${elapsedSec}s)`;
-                } else if (rawInfo && rawInfo !== "Loading, please wait ...") {
-                    statusEl.textContent = rawInfo;
-                } else if (rawStatus) {
-                    statusEl.textContent = rawStatus;
+            // Python can be running long before the title has been drawn.
+            const ready = window.__cathunter_ready === true || firstFrame;
+            if (!ready) {
+                const total = Number(progress?.max);
+                const value = Number(progress?.value);
+                const downloading = value > 0 && total > value && infobox?.style.display !== "none";
+                track.hidden = !downloading;
+                if (downloading) {
+                    const pct = Math.floor(value / total * 100);
+                    barEl.style.width = pct + "%";
+                    track.setAttribute("aria-valuenow", pct);
                 }
+                if (fatalError || elapsed >= 45000) {
+                    loader.classList.add("ch-retry");
+                    const message = fatalError ? "The game couldn’t load." : "Still loading. Check your connection.";
+                    if (statusEl.textContent !== message) statusEl.textContent = message;
+                }
+                return;
             }
 
-            if (hintEl && elapsedSec >= 12 && !gameReady) {
-                hintEl.textContent = `Compiling WebAssembly & pygame-ce (${elapsedSec}s)... almost ready`;
-            }
-            if (actionsEl && elapsedSec >= 45 && !gameReady) {
-                actionsEl.classList.add("visible");
-            }
-
-            if (gameReady) {
-                clearInterval(tickTimer);
-                if (barEl) barEl.style.width = "100%";
-                if (statusEl) statusEl.textContent = "Ready!";
-                fitCanvas();
-                requestAnimationFrame(() => {
-                    loader.classList.add("fade-out");
-                    setTimeout(() => {
-                        loader.style.display = "none";
-                        fitCanvas();
-                    }, 350);
-                });
-            }
+            if (!canvas) return;
+            clearInterval(tickTimer);
+            fitCanvas();
+            requestAnimationFrame(() => {
+                loader.classList.add("fade-out");
+                setTimeout(() => {
+                    loader.style.display = "none";
+                    fitCanvas();
+                }, 350);
+            });
         }, 150);
     })();
     </script>
@@ -583,8 +548,8 @@ def polish_html(html: str) -> str:
             '<meta name="apple-mobile-web-app-capable" content="yes"/>\n    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n    <meta name="apple-mobile-web-app-title" content="CatHunter">',
         )
 
-    if "</style>" in out and "#cathunter-loader" not in out:
-        out = out.replace("</style>", f"{LOADER_STYLE}\n    </style>", 1)
+    if "</style>" in out and "@keyframes ch-gallop" not in out:
+        out = out.replace("</style>", f"{LOADER_STYLE}{intro_css()}\n    </style>", 1)
 
     if "<body>" in out and 'id="cathunter-loader"' not in out:
         out = out.replace("<body>", f"<body>\n{LOADER_MARKUP}", 1)

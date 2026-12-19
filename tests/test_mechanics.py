@@ -915,6 +915,11 @@ class TestCatHunterMechanics(unittest.TestCase):
         result = mod.polish_html(sample)
         self.assertIn('id="cathunter-loader"', result)
         self.assertIn("CAT HUNTER", result)
+        self.assertIn("--cat: url(data:image/png;base64,", result)
+        self.assertIn("--logo: url(data:image/png;base64,", result)
+        self.assertIn("prefers-reduced-motion", result)
+        self.assertIn('role="progressbar"', result)
+        self.assertNotIn("Downloading Python", result)
         self.assertIn("touch-action: none;", result)
         self.assertIn("viewport-fit=cover", result)
         self.assertIn("orientation.lock", result)
@@ -934,7 +939,26 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertGreater(result.index('document.getElementById("infobox")', tick_idx), tick_idx)
         # Idempotent if invoked twice
         self.assertEqual(result.count('id="cathunter-loader"'), 1)
-        self.assertEqual(mod.polish_html(result).count('id="cathunter-loader"'), 1)
+        self.assertEqual(mod.polish_html(result), result)
+
+    def test_web_loader_receives_first_render_signal(self) -> None:
+        import asyncio
+        import types
+
+        window = types.SimpleNamespace()
+        with tempfile.TemporaryDirectory() as tmp:
+            game = self._make_game(tmp)
+            frames = []
+            with (
+                mock.patch("cathunter.game.sys.platform", "emscripten"),
+                mock.patch.dict("sys.modules", {"platform": types.SimpleNamespace(window=window)}),
+                mock.patch("pygame.event.get", return_value=[pygame.event.Event(pygame.QUIT)]),
+                mock.patch.object(game, "render", side_effect=lambda: frames.append(vars(window).copy())),
+                mock.patch("pygame.quit"),
+            ):
+                asyncio.run(game.run_async())
+            self.assertEqual(frames, [{}])
+            self.assertTrue(getattr(window, "__cathunter_ready"))
 
     def test_level_hints_do_not_cover_platforms_or_each_other(self) -> None:
         font_sm = Game._make_font(10)

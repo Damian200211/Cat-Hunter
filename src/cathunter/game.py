@@ -1440,9 +1440,10 @@ class Game:
                 web_signaled = True
                 try:
                     import platform
-                    platform.window.__cathunter_ready = True
+                    # Avoid Python mangling a double-underscore attribute inside Game.
+                    setattr(platform.window, "__cathunter_ready", True)
                 except Exception:
-                    pass
+                    print("CH: first frame")
             await asyncio.sleep(0)
 
         pygame.quit()
