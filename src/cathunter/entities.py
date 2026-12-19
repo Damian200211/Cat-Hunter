@@ -526,7 +526,7 @@ class MovingPlatform:
 
     def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float) -> None:
         sx = int(round(self.x - cam_x))
-        sy = int(round(self.y - cam_y))
+        sy = round(self.rect.top - cam_y)
         if self.style == "crate":
             pygame.draw.rect(surface, (112, 74, 42), (sx, sy, self.w, self.h))
             pygame.draw.rect(surface, (158, 108, 62), (sx + 1, sy + 1, self.w - 2, self.h - 2))
@@ -720,82 +720,6 @@ class SwitchGate:
                 pygame.draw.rect(surface, (66, 178, 152), (bx, by, b.w, b.h))
                 pygame.draw.line(surface, (185, 255, 232), (bx + 1, by + 1), (bx + b.w - 2, by + 1), 1)
                 pygame.draw.rect(surface, (26, 56, 52), (bx, by, b.w, b.h), 1)
-
-
-@dataclass
-class TideWater:
-    """Cyclic rising/falling water or triggered flood-escape surge."""
-
-    x: float
-    w: int
-    y_low: float
-    y_high: float
-    bottom_y: float
-    period: float = 4.6
-    phase: float = 0.0
-    is_escape: bool = False
-    trigger_x: float = 0.0
-    rise_speed: float = 22.0
-    start_delay: float = 0.0
-    current_y: float = 0.0
-    triggered: bool = False
-    elapsed: float = 0.0
-
-    def __post_init__(self) -> None:
-        self.current_y = self.y_low
-
-    def reset(self) -> None:
-        """Give every attempt the same low-water start and warning window."""
-        self.current_y = self.y_low
-        self.triggered = False
-        self.elapsed = 0.0
-
-    def reset_escape(self) -> None:
-        if self.is_escape:
-            self.reset()
-
-    def update(self, dt: float, global_time: float, player_x: float) -> None:
-        if self.is_escape:
-            if not self.triggered and player_x >= self.trigger_x:
-                self.triggered = True
-            if self.triggered:
-                previous_rise_time = max(0.0, self.elapsed - self.start_delay)
-                self.elapsed += dt
-                rise_time = max(0.0, self.elapsed - self.start_delay) - previous_rise_time
-                self.current_y = max(self.y_high, self.current_y - self.rise_speed * rise_time)
-        else:
-            # Menu time and time spent dead must not change the next attempt's tide.
-            self.elapsed += dt
-            t = (self.elapsed + self.phase) / max(1.0, self.period)
-            frac = 0.5 - 0.5 * math.cos(2.0 * math.pi * t)
-            self.current_y = self.y_low - (self.y_low - self.y_high) * frac
-
-    @property
-    def hazard_rect(self) -> pygame.Rect:
-        h = max(0, int(round(self.bottom_y - (self.current_y + 4))))
-        return pygame.Rect(int(self.x + 2), int(round(self.current_y + 4)), max(0, self.w - 4), h)
-
-    def draw(self, surface: pygame.Surface, cam_x: float, cam_y: float, global_time: float) -> None:
-        sx = int(round(self.x - cam_x))
-        sy_top = int(round(self.current_y - cam_y))
-        sy_bot = int(round(self.bottom_y - cam_y))
-        water_h = max(0, sy_bot - sy_top)
-        # Depth gauge markers along left wall so player reads high/low water limits clearly
-        gy_hi = int(round(self.y_high - cam_y))
-        gy_lo = int(round(self.y_low - cam_y))
-        pygame.draw.line(surface, (145, 225, 240), (sx, gy_hi), (sx, gy_lo), 1)
-        for tick_y in (gy_hi, (gy_hi + gy_lo) // 2, gy_lo):
-            pygame.draw.line(surface, (215, 250, 255), (sx, tick_y), (sx + 5, tick_y), 1)
-        # A fixed high-water mark makes safe ledges readable before the surge.
-        for mark_x in range(sx + 8, sx + self.w - 4, 16):
-            pygame.draw.line(surface, (255, 206, 86), (mark_x, gy_hi), (mark_x + 6, gy_hi), 1)
-        if water_h <= 0:
-            return
-        body = pygame.Surface((self.w, water_h), pygame.SRCALPHA)
-        body.fill((34, 152, 134, 165))
-        surface.blit(body, (sx, sy_top))
-        wave = int(round(math.sin(global_time * 5.0) * 1.5))
-        pygame.draw.rect(surface, (132, 248, 212), (sx, sy_top + wave, self.w, 2))
 
 
 @dataclass

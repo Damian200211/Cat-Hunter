@@ -28,6 +28,7 @@ class SoundManager:
         self.sounds: dict[str, pygame.mixer.Sound] = {}
         self.current_act = TITLE_THEME
         self._web_window = None
+        self._voice = None
         if enabled and sys.platform != "emscripten":
             self.ensure_initialized()
 
@@ -48,6 +49,8 @@ class SoundManager:
         try:
             if not pygame.mixer.get_init():
                 pygame.mixer.init(frequency=44100, size=-16, channels=2, buffer=512)
+            pygame.mixer.set_reserved(1)
+            self._voice = pygame.mixer.Channel(0)
             self.sounds = {p.stem: pygame.mixer.Sound(str(p)) for p in AUDIO.glob("*.wav")}
             self.enabled = True
             self.set_act(self.current_act, force=True)
@@ -78,6 +81,8 @@ class SoundManager:
         if self.muted == muted:
             return
         self.muted = muted
+        if muted:
+            self.stop_voice()
         if not self.enabled:
             return
         if muted and self._web_window is None:
@@ -85,6 +90,27 @@ class SoundManager:
             pygame.mixer.stop()
         else:
             self.set_act(self.current_act, force=True)
+
+    def speak(self, key: str) -> None:
+        if self.muted or not self.enabled:
+            return
+        if self._web_window is not None:
+            self._web_window.chNarrate(key)
+        elif self._voice is not None:
+            try:
+                line = pygame.mixer.Sound(str(AUDIO / f"voice_{key}.mp3"))
+                pygame.mixer.music.set_volume(.35)
+                self._voice.play(line)
+            except (pygame.error, OSError):
+                # Subtitles remain available if a decoder is missing.
+                self.stop_voice()
+
+    def stop_voice(self) -> None:
+        if self._web_window is not None:
+            self._web_window.chNarrate("")
+        elif self._voice is not None:
+            self._voice.stop()
+            pygame.mixer.music.set_volume(1.0)
 
     def play(self, name: str) -> None:
         if not self.enabled or self.muted:

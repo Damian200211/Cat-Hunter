@@ -278,6 +278,12 @@ class TestCatHunterMechanics(unittest.TestCase):
             game.player.x = float(game.level.exit_rect.x)
             game.player.y = float(game.level.exit_rect.y)
             game.step(1 / 60, InputState())
+            self.assertEqual(game.state, "ENDING")
+            self.assertIn(14, game.saved_run.cleared_levels)
+            time = game.run_time
+            for _ in range(15 * 60):
+                game.step(1/60, InputState())
+            self.assertEqual(game.run_time, time)
             self.assertEqual(game.state, "VICTORY")
 
     def test_headless_render_all_states_and_biomes(self) -> None:
@@ -481,13 +487,7 @@ class TestCatHunterMechanics(unittest.TestCase):
             standable = solids | oneways | crumble
             boosters = {(x, y) for y in range(h) for x in range(w) if g[y][x] in "DJQX"}
 
-            # Every TideWater must sit inside left/right solid basin walls (no floating water!)
-            for td in spec.get("tides", ()):
-                gx0 = int(td[0] // 16)
-                gx1 = int((td[0] + td[1]) // 16) - 1
-                rim_y = int(td[2] // 16) - 1
-                self.assertIn((gx0 - 1, rim_y), solids, f"Level {idx + 1} tide lacks left basin wall at col {gx0 - 1}")
-                self.assertIn((gx1 + 1, rim_y), solids, f"Level {idx + 1} tide lacks right basin wall at col {gx1 + 1}")
+            self.assertNotIn("tides", spec)
 
             for sw in spec.get("switches", ()):
                 for bx, by, bw, _bh in sw[4]:
@@ -1581,8 +1581,8 @@ class TestCatHunterMechanics(unittest.TestCase):
             hulk.update(1 / 60, solids, pygame.Rect(40, 146, 12, 14), [])
         self.assertEqual(hulk.death_anim_timer, 0.0)
 
-    def test_interactive_world_mechanics_props_switches_tides_and_gravity(self) -> None:
-        from cathunter.entities import BreakableWall, GravityField, KnockProp, SwitchGate, TideWater
+    def test_interactive_world_mechanics_props_switches_and_gravity(self) -> None:
+        from cathunter.entities import BreakableWall, GravityField, KnockProp, SwitchGate
 
         with tempfile.TemporaryDirectory() as tmp:
             game = self._make_game(tmp)
@@ -1640,19 +1640,7 @@ class TestCatHunterMechanics(unittest.TestCase):
             self.assertNotIn(gate, game._active_solids())
             self.assertIn(bridge, game._active_solids())
 
-            # 5. TideWater rises & resets on flood escape, GravityField shifts gravity
-            lvl2 = load_level(1)
-            self.assertGreaterEqual(len(lvl2.tides), 2)
-            escape_tide = next(t for t in lvl2.tides if t.is_escape)
-            escape_tide.update(0.5, 1.0, escape_tide.trigger_x + 10.0)
-            self.assertTrue(escape_tide.triggered)
-            self.assertEqual(escape_tide.current_y, escape_tide.y_low)
-            escape_tide.update(escape_tide.start_delay, 100.0, escape_tide.trigger_x + 10.0)
-            self.assertLess(escape_tide.current_y, escape_tide.y_low)
-            escape_tide.reset_escape()
-            self.assertFalse(escape_tide.triggered)
-            self.assertEqual(escape_tide.current_y, escape_tide.y_low)
-
+            # 5. Gravity fields change aerial physics.
             lvl14 = load_level(13)
             self.assertGreaterEqual(len(lvl14.gravity_fields), 1)
             gf = lvl14.gravity_fields[0]

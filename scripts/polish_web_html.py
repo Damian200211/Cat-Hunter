@@ -306,6 +306,44 @@ LOADER_MARKUP = r"""
                 src.start(0, ...cueTimes[name]);
             } catch (e) { bank = null; }
         };
+        let musicGain = null, voice = null, voiceToken = 0;
+        // Warm the small compressed lines during startup. Decode only the one in use.
+        const lines = new Map();
+        for (const key of /*VOICE_KEYS*/[]) {
+            lines.set(key, fetch("audio/voice_" + key + ".mp3", {priority: "low"})
+                .then(r => r.ok ? r.arrayBuffer() : null).catch(() => null));
+        }
+        const duck = level => {
+            if (musicGain) musicGain.gain.setTargetAtTime(level, audioCtx.currentTime, .08);
+        };
+        window.chNarrate = async key => {
+            const token = ++voiceToken;
+            if (voice) {
+                voice.stop();
+                voice = null;
+            }
+            duck(1);
+            if (!key || muted || !audioCtx) return;
+            const start = audioCtx.currentTime;
+            try {
+                const bytes = await lines.get(key);
+                const buffer = bytes ? await audioCtx.decodeAudioData(bytes.slice(0))
+                                     : await decode("voice_" + key + ".mp3");
+                const offset = audioCtx.currentTime - start;
+                if (muted || token !== voiceToken || offset >= buffer.duration) return;
+                voice = audioCtx.createBufferSource();
+                voice.buffer = buffer;
+                voice.connect(audioCtx.destination);
+                voice.onended = () => {
+                    if (token === voiceToken) {
+                        voice = null;
+                        duck(1);
+                    }
+                };
+                duck(.35);
+                voice.start(0, offset);
+            } catch (e) { if (token === voiceToken) duck(1); }
+        };
         window.chSetActMusic = async (act, silent) => {
             muted = Boolean(silent);
             if (muted) for (const cue of playing) cue.stop();
@@ -328,9 +366,9 @@ LOADER_MARKUP = r"""
                 music = audioCtx.createBufferSource();
                 music.buffer = buffer;
                 music.loop = true;
-                const gain = audioCtx.createGain();
+                const gain = musicGain = audioCtx.createGain();
                 gain.gain.setValueAtTime(0, audioCtx.currentTime);
-                gain.gain.linearRampToValueAtTime(1, audioCtx.currentTime + 0.35);
+                gain.gain.linearRampToValueAtTime(voice ? .35 : 1, audioCtx.currentTime + 0.35);
                 music.connect(gain);
                 gain.connect(audioCtx.destination);
                 music.start();
@@ -566,7 +604,7 @@ def main(argv: list[str] | None = None) -> int:
     audio = Path(__file__).resolve().parents[1] / "src/cathunter/assets/audio"
     dest = target.parent / "audio"
     dest.mkdir(exist_ok=True)
-    for track in audio.glob("theme*.mp3"):
+    for track in audio.glob("*.mp3"):
         shutil.copyfile(track, dest / track.name)
     timings = {}
     with wave.open(str(dest / "cues.wav"), "wb") as bank:
@@ -578,6 +616,8 @@ def main(argv: list[str] | None = None) -> int:
                 timings[cue.stem] = [bank.tell() / rate, clip.getnframes() / rate]
                 bank.writeframes(clip.readframes(clip.getnframes()))
     html = polish_html(target.read_text(encoding="utf-8"))
+    voices = sorted(p.stem.removeprefix("voice_") for p in audio.glob("voice_*.mp3"))
+    html = html.replace("/*VOICE_KEYS*/[]", json.dumps(voices))
     target.write_text(html.replace("/*CUE_TIMES*/{}", json.dumps(timings)), encoding="utf-8")
     return 0
 

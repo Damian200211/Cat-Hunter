@@ -1,7 +1,7 @@
-"""Play the tutorial routes with real inputs, collisions, tides and fish banking.
+"""Play the tutorial routes with real inputs, collisions, lifts and fish banking.
 
 Enemies are covered by test_mechanics; these runs isolate traversal so a combat
-change cannot hide an impossible jump, submerged reward or unsafe retry.
+change cannot hide an impossible jump, unreachable reward or unsafe retry.
 """
 
 from __future__ import annotations
@@ -71,8 +71,7 @@ class TestLevelRoutes(unittest.TestCase):
 
     def test_first_level_fish_and_exit_with_basic_jumps_then_dash(self) -> None:
         self._stage(0)
-        self.assertFalse(self.game.level.tides)
-        # No dash, bite or wall climbing is needed to learn jumps and bank fish.
+        # Reach the perch with basic jumps, then jump and bite to hook the treat.
         for x, feet, jump in (
             (135, 240, False), (190, 224, True), (220, 224, False),
             (290, 208, True), (350, 208, False), (418, 192, True),
@@ -80,6 +79,8 @@ class TestLevelRoutes(unittest.TestCase):
             (638, 176, False), (724, 160, True),
         ):
             self._go(x, feet, jump)
+        self.assertFalse(self.game.collected_fish_ids)
+        self._go(724, 160, True, bite=True)
         self.assertEqual(len(self.game.collected_fish_ids), 1)
         self._go(748, 160)
         self._go(816, 224, True)
@@ -92,7 +93,7 @@ class TestLevelRoutes(unittest.TestCase):
         self._go(1344, 176, True, 10)
         self.assertEqual(self.game.state, "LEVEL_TRANSITION")
 
-    def test_fish_remains_accessible_after_waiting_and_surge_allows_safe_rests(self) -> None:
+    def test_pump_room_air_bite_and_valve_bridge(self) -> None:
         self._stage(1)
         self._go(92, 256)
         self._go(140, 240, True)
@@ -119,15 +120,14 @@ class TestLevelRoutes(unittest.TestCase):
                 break
             self._step(InputState())
         self._go(342, 208, True, 10)
-        self._wait(27 * 60)  # Three tide cycles must not lock out the fish.
         for x, feet, jump in (
             (380, 208, False), (430, 192, True), (474, 176, True),
             (492, 176, False), (580, 160, True),
         ):
             self._go(x, feet, jump)
+        self.assertFalse(self.game.collected_fish_ids)
+        self._go(602, 160, True, bite=True)
         self.assertEqual(len(self.game.collected_fish_ids), 1)
-        surge = next(t for t in self.game.level.tides if t.is_escape)
-        self.assertFalse(surge.triggered)
         self._go(607, 160)
         self._go(695, 192, True)
         self._go(792, 208, True, 10)
@@ -140,13 +140,10 @@ class TestLevelRoutes(unittest.TestCase):
         self.assertTrue(self.game.level.switches[0].activated)
         self._go(1180, 224)
         self._go(1232, 240)
-        self.assertTrue(surge.triggered)
-        self.assertEqual(surge.current_y, surge.y_low)
-        self._wait(180)  # Reading the warning still leaves time for the first jump.
+        self._wait(600)
+        self.assertEqual(player.rect.bottom, 240)
         self._go(1258, 240)
         self._go(1340, 224, True)
-        self._wait(600)  # The upper landing is safe indefinitely at peak water.
-        self.assertEqual(surge.current_y, surge.y_high)
         self._go(1370, 224)
         self._go(1464, 208, True)
         self._go(1482, 208)
@@ -230,7 +227,7 @@ class TestLevelRoutes(unittest.TestCase):
                         previous = held
                 self.assertTrue(all(s.activated for s in game.level.switches))
                 self.assertIn(game.level.collectibles[0].id, game.collected_fish_ids)
-                self.assertEqual(game.state, "VICTORY" if stage == NUM_LEVELS else "LEVEL_TRANSITION")
+                self.assertEqual(game.state, "ENDING" if stage == NUM_LEVELS else "LEVEL_TRANSITION")
 
     def test_boss_approaches_and_warnings(self) -> None:
         for i in range(NUM_LEVELS):
@@ -284,64 +281,50 @@ class TestLevelRoutes(unittest.TestCase):
             self.assertEqual((game.state, game.level_index), ("PLAYING", 3))
             self.assertEqual(game.saved_run.level_index, 3)
 
-    def test_water_resets_after_hazard_recovery_and_full_death(self) -> None:
-        for health in (3, 1):
-            with self.subTest(health=health):
-                self._stage(1)
-                cp = self.game.level.checkpoints[-1]
-                player = self.game.player
-                player.x, player.y = cp.x + 2, cp.bottom - player.h
-                self._step(InputState())
-                self.assertIn(1, self.game.activated_checkpoints)
-                surge = next(t for t in self.game.level.tides if t.is_escape)
-                surge.update(30, 999, surge.trigger_x + 20)
-                self.assertEqual(surge.current_y, surge.y_high)
-                player.x, player.y = surge.trigger_x + 20, surge.y_high + 8
-                player.health, player.invuln_timer = health, 0
-                self.game.step(1 / 60, InputState())
-                if health == 1:
-                    self.assertTrue(player.dead)
-                    for _ in range(90):
-                        self.game.step(1 / 60, InputState())
-                        if not player.dead:
-                            break
-                self.assertFalse(player.dead)
-                self.assertEqual(player.x, player.spawn_x)
-                self.assertEqual(player.y, player.spawn_y)
-                self.assertFalse(surge.triggered)
-                self.assertEqual(surge.current_y, surge.y_low)
-                self.assertEqual(surge.elapsed, 0)
-                self.assertLess(player.x, surge.trigger_x)
-                # Starting the escape again provides the full warning again.
-                surge.update(surge.start_delay, 999, surge.trigger_x + 20)
-                self.assertEqual(surge.current_y, surge.y_low)
-                surge.update(0.5, 999, surge.trigger_x + 20)
-                self.assertLess(surge.current_y, surge.y_low)
+    def test_fish_requires_a_bite_and_survives_save_coordinate_changes(self) -> None:
+        self._stage(0)
+        g = self.game
+        fish = g.level.collectibles[0]
+        g.player.x, g.player.y = fish.x-6, fish.y-7
+        self._step(InputState())
+        self.assertFalse(fish.following)
+        self._step(InputState(attack_pressed=True))
+        self.assertTrue(fish.following)
+        self.assertFalse(fish.collected)
+        g._return_to_checkpoint(False)
+        self.assertFalse(fish.following)
+        self.assertEqual((fish.x, fish.y), (fish.home_x, fish.home_y))
+        g.collected_fish_ids.add("fish_0_45_9")
+        g.load_stage(0)
+        self.assertTrue(g.level.collectibles[0].collected)
+        self.assertEqual(len(g.collected_fish_ids), 1)
 
-    def test_menu_time_does_not_change_first_tide_phase(self) -> None:
-        early = load_level(1).tides[0]
-        late = load_level(1).tides[0]
-        for _ in range(30):
-            early.update(1 / 60, 1, 0)
-            late.update(1 / 60, 1000, 0)
-        self.assertEqual(early.current_y, late.current_y)
-
-    def test_all_water_is_contained_to_its_high_mark_and_floor(self) -> None:
+    def test_elevators_hold_cat_through_both_turnarounds(self) -> None:
         for index in range(NUM_LEVELS):
-            level = load_level(index)
-            solid = {(x, y) for x, y, ch in level.tiles if ch == "#"}
-            for tide in level.tides:
-                with self.subTest(level=index + 1, water=tide.x):
-                    self.assertLessEqual(tide.y_high, tide.y_low)
-                    self.assertLess(tide.y_low, tide.bottom_y)
-                    self.assertLessEqual(tide.bottom_y, level.height)
-                    x0 = int(tide.x // 16)
-                    x1 = int((tide.x + tide.w) // 16)
-                    for row in range(int(tide.y_high // 16), int(tide.bottom_y // 16)):
-                        self.assertIn((x0 - 1, row), solid, "Left basin wall leaks")
-                        self.assertIn((x1, row), solid, "Right basin wall leaks")
-                    for col in range(x0, x1):
-                        self.assertIn((col, int(tide.bottom_y // 16)), solid, "Basin has no floor")
+            for idx, deck in enumerate(load_level(index).moving_platforms):
+                if deck.start_y == deck.end_y:
+                    continue
+                for fps in (30, 60):
+                    with self.subTest(stage=index+1, lift=idx, fps=fps):
+                        self._stage(index)
+                        game = self.game
+                        lift = game.level.moving_platforms[idx]
+                        cat = game.player
+                        cat.x = lift.rect.centerx - cat.w/2
+                        cat.y = lift.rect.top - cat.h
+                        cat.on_ground = True
+                        turns = 0
+                        for _ in range(fps*6):
+                            direction = lift.direction
+                            game.step(1/fps, InputState())
+                            turns += lift.direction != direction
+                            self.assertEqual(cat.rect.bottom, lift.rect.top)
+                            self.assertTrue(cat.on_ground)
+                            self.assertEqual(cat.land_timer, 0)
+                        self.assertGreaterEqual(turns, 2)
+                        game.step(1/fps, InputState(jump_pressed=True, jump_held=True))
+                        self.assertLess(cat.rect.bottom, lift.rect.top)
+                        self.assertFalse(cat.on_ground)
 
     def test_lifts_and_crates_have_clear_paths_in_every_stage(self) -> None:
         for index in range(NUM_LEVELS):

@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import wave
+from unittest.mock import Mock
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -16,6 +17,7 @@ from cathunter.constants import BITE_DURATION, LAND_DURATION
 from cathunter.entities import InputState, Player
 from cathunter.game import Game
 from cathunter.levels import NUM_LEVELS, load_level
+from cathunter.narration import LINES, TIMES, Narrator
 from cathunter.sound import AUDIO, SoundManager
 from cathunter.sprites import draw_tuxedo_cat
 from cathunter.title import option_rect
@@ -109,3 +111,59 @@ class PresentationTests(unittest.TestCase):
         manager.sync_muted(False)
         self.assertTrue(pygame.mixer.music.get_busy())
         manager.sync_muted(True)
+
+    def test_narration_waits_for_a_landing_and_cycles_before_repeating(self):
+        narrator = Narrator()
+        sound = Mock()
+        narrator.update(60, sound)
+        sound.speak.assert_not_called()
+        heard = set()
+        for _ in range(len(LINES)-1):
+            narrator.update(60, sound, can_start=True)
+            key = narrator.key
+            self.assertNotIn(key, heard)
+            self.assertEqual(narrator.caption, LINES[key][0])
+            heard.add(key)
+            narrator.update(TIMES[key][0], sound)
+            self.assertEqual(narrator.caption, LINES[key][1])
+            narrator.update(10, sound)
+            self.assertIsNone(narrator.caption)
+        self.assertEqual(heard, set(LINES)-{"home"})
+
+    def test_voice_mix_and_mute(self):
+        manager = SoundManager()
+        if not manager.enabled:
+            self.skipTest("No SDL audio device")
+        for key in LINES:
+            clip = pygame.mixer.Sound(str(AUDIO / f"voice_{key}.mp3"))
+            self.assertAlmostEqual(clip.get_length(), TIMES[key][1], delta=.2)
+        manager.speak("home")
+        self.assertTrue(manager._voice.get_busy())
+        self.assertLess(pygame.mixer.music.get_volume(), .5)
+        manager.sync_muted(True)
+        manager.speak("height")
+        self.assertFalse(manager._voice.get_busy())
+        self.assertEqual(pygame.mixer.music.get_volume(), 1)
+
+    def test_finale_plays_then_skips_without_starting_a_new_game(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            g = Game(True, Path(tmp)/"settings", Path(tmp)/"save")
+            for tap in (False, True):
+                g.start_new_game()
+                g.load_stage(14)
+                g.level.rats.clear()
+                g.player.x, g.player.y = g.level.exit_rect.topleft
+                g.step(1/60, InputState())
+                self.assertEqual(g.state, "ENDING")
+                for i in range(420):
+                    g.step(1/60, InputState())
+                    if i % 15 == 0:
+                        g.render()
+                self.assertEqual(g.narrator.key, "home")
+                if tap:
+                    g._handle_tap((230, 140))
+                else:
+                    g.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
+                self.assertEqual(g.state, "VICTORY")
+                self.assertIsNone(g.narrator.caption)
+                self.assertIn(14, g.saved_run.cleared_levels)

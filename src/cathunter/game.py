@@ -30,6 +30,8 @@ from cathunter.constants import (
     WINDOW_HEIGHT,
     WINDOW_WIDTH,
 )
+from cathunter import ending
+from cathunter.narration import Narrator
 from cathunter.entities import (
     DashAfterimage,
     InputState,
@@ -97,6 +99,9 @@ class Game:
         self.save_manager = SaveManager(path=save_path)
         self.saved_run: SaveData | None = self.save_manager.load()
         self.sound = SoundManager(enabled=not headless, muted=self.settings.muted)
+        self.narrator = Narrator()
+        self.ending_time = 0.0
+        self.caption_y = 46
         self._in_gravity_field = False
         self.touch = TouchController()
 
@@ -104,7 +109,7 @@ class Game:
         self.font_md = self._make_font(14)
         self.font_lg = self._make_font(22)
 
-        self.state = "TITLE"  # TITLE | SETTINGS | STAGE_SELECT | PLAYING | PAUSED | LEVEL_TRANSITION | VICTORY
+        self.state = "TITLE"  # TITLE | SETTINGS | STAGE_SELECT | PLAYING | PAUSED | LEVEL_TRANSITION | ENDING | VICTORY
         self.title_menu_index = 0
         self.confirm_delete_save = False
         self.pause_menu_index = 0
@@ -259,6 +264,8 @@ class Game:
         ]
 
     def start_new_game(self) -> None:
+        self.narrator.stop(self.sound)
+        self.narrator = Narrator()
         self.level_index = 0
         self.run_time = 0.0
         self.deaths = 0
@@ -289,11 +296,13 @@ class Game:
         self.state = "PLAYING"
 
     def load_stage(self, index: int) -> None:
+        self.narrator.stop(self.sound)
         self.level_index = index
         self.level = load_level(index)
         self.solid_tile_coords = {(gx, gy) for gx, gy, ch in self.level.tiles if ch == "#"}
         for col in self.level.collectibles:
-            if col.id in self.collected_fish_ids:
+            # Coordinates in old saves change when a fish moves. There is one per stage.
+            if any(key.startswith(f"fish_{index}_") for key in self.collected_fish_ids):
                 col.collected = True
         self.player = Player(*self.level.player_spawn)
         self.player.skin = self.selected_skin
@@ -403,9 +412,10 @@ class Game:
             self._return_to_checkpoint(full_heal=False)
 
     def _return_to_checkpoint(self, full_heal: bool) -> None:
+        for fish in self.level.collectibles:
+            if fish.following:
+                fish.reset_to_home()
         self.player.reset_at_spawn(full_heal=full_heal)
-        for tide in self.level.tides:
-            tide.reset()
         for rat in self.level.rats:
             if rat.arena_start is not None and rat.alive:
                 rat.engaged = False
@@ -428,12 +438,30 @@ class Game:
             if not any(r.alive and r.kind in ("rat_king", "rat_overlord") for r in self.level.rats):
                 self.sound.set_act(self.level_index // 3 + 1)
         elif rat.kind == "rat_overlord":
-            self.floating_texts.append(FloatingText(rat.x - 10, rat.y - 10, "EMPEROR DEFEATED!", COL_GOLD))
-            self.sound.play("win")
+            self.floating_texts.append(FloatingText(rat.x - 10, rat.y - 10, "FOLLOW HIM TO THE HATCH!", COL_GOLD))
             if not any(r.alive and r.kind in ("rat_king", "rat_overlord") for r in self.level.rats):
                 self.sound.set_act(self.level_index // 3 + 1)
 
+    def _finish_ending(self) -> None:
+        self.narrator.stop(self.sound)
+        self.touch.clear()
+        self.state = "VICTORY"
+        self.sound.play("win")
+
+    def _step_ending(self, dt: float) -> None:
+        before = self.ending_time
+        self.ending_time += dt
+        for at, cue in ending.CUES:
+            if before < at <= self.ending_time:
+                self.sound.play(cue)
+        if before < ending.VOICE_AT <= self.ending_time:
+            self.narrator.say("home", self.sound)
+        self.narrator.update(dt, self.sound)
+        if self.ending_time >= ending.DURATION:
+            self._finish_ending()
+
     def _begin_level_transition(self, next_index: int) -> None:
+        self.narrator.stop(self.sound)
         next_lvl = load_level(next_index)
         self.next_level_index = next_index
         self.transition_target = next_lvl
@@ -553,7 +581,7 @@ class Game:
             target_y = self.player.y - 4
             col.update(dt, target_x, target_y)
             if not col.collected:
-                if not col.following and pr.colliderect(col.rect):
+                if not col.following and self.player.is_biting and self.player.bite_rect.colliderect(col.rect):
                     col.following = True
                     self.sound.play("crystal")
                 elif col.following and self.player.on_ground and not on_crumble:
@@ -593,6 +621,7 @@ class Game:
             if not was_tele and rat.telegraph_timer > 0.0 and rat.kind in ("rat_king", "rat_overlord"):
                 self.sound.play("boss_warn")
             if rat.alive and rat.engaged and rat.kind in ("rat_king", "rat_overlord"):
+                self.narrator.stop(self.sound)
                 target_theme = (
                     FINAL_BOSS_THEME
                     if rat.kind == "rat_overlord"
@@ -680,10 +709,6 @@ class Game:
             if pr.colliderect(hazard):
                 self._damage_player(hazard_reset=True)
                 break
-        for td in self.level.tides:
-            if pr.colliderect(td.hazard_rect):
-                self._damage_player(hazard_reset=True)
-                break
 
     def _update_camera(self, dt: float, climb_aim_y: int = 0) -> None:
         look_x = self.player.facing * 26.0 + max(-22.0, min(22.0, self.player.vx * 0.16))
@@ -716,12 +741,30 @@ class Game:
                 sp[1] = VIRTUAL_HEIGHT
                 sp[0] = random.uniform(0, VIRTUAL_WIDTH)
 
+        if self.state == "ENDING":
+            self._step_ending(dt)
+            return
         if self.state == "LEVEL_TRANSITION":
             self._step_transition(dt)
             return
         if self.state != "PLAYING":
             return
 
+        # Leave room for combat tells and let the voice enter on a quiet landing.
+        quiet = (self.banner_timer <= 0 and self.player.on_ground and not self.player.dead
+                 and not self.projectiles and not self.player.is_biting and not self.player.is_dashing
+                 and not any(r.alive and (r.engaged and r.kind in ("rat_king", "rat_overlord")
+                                          or abs(r.x - self.player.x) < 105) for r in self.level.rats))
+        if self.level.exit_rect and self.level.exit_rect.left - self.player.x < 230:
+            quiet = False
+        self.narrator.update(dt, self.sound, can_start=quiet)
+        if self.narrator.key:
+            # Keep the caption still through a jump or an elevator reversal.
+            player_y = self.player.rect.centery - self.cam_y
+            if self.narrator.elapsed == 0:
+                self.caption_y = 46 if player_y > 130 else 222
+            elif abs(player_y - self.caption_y) < 28:
+                self.caption_y = 222 if self.caption_y == 46 else 46
         self.touch.update(dt)
         self.run_time += dt
         self.stage_timer += dt
@@ -746,13 +789,21 @@ class Game:
 
         pr_before = self.player.rect
         for mp in self.level.moving_platforms:
+            old = mp.rect
             direction = mp.direction
             mp.update(dt)
             if mp.style == "train" and direction != mp.direction and abs(mp.rect.centerx - pr_before.centerx) < 175:
                 self.sound.play("train_warn")
-            if pygame.Rect(pr_before.left, pr_before.bottom, pr_before.width, 2).colliderect(mp.rect) and self.player.vy >= 0.0:
+            # Establish support on the old deck. A descending lift can travel
+            # farther than the foot probe in one tick. Snap to its collision
+            # surface so subpixel easing never causes a false airborne frame.
+            above = pr_before.right > old.left and pr_before.left < old.right
+            if above and self.player.vy >= 0 and pr_before.bottom == old.top:
                 self.player.x += mp.dx
-                self.player.y += mp.dy
+                self.player.y = mp.rect.top - self.player.h
+            elif above and mp.rect.top < pr_before.bottom < old.top:
+                # A rising deck met the paws between ticks.
+                self.player.y = mp.rect.top - self.player.h
 
         for wz in self.level.winds:
             wz.update(dt)
@@ -776,8 +827,6 @@ class Game:
             ap.update(dt, self.player.x)
         for kp in self.level.knock_props:
             kp.update(dt, self._active_solids())
-        for td in self.level.tides:
-            td.update(dt, self.global_time, self.player.x)
         for gf in self.level.gravity_fields:
             gf.update(dt)
 
@@ -839,7 +888,6 @@ class Game:
             r.alive and r.kind in ("rat_king", "rat_overlord") for r in self.level.rats
         )
         if self.level.exit_rect and not boss_alive and self.player.rect.colliderect(self.level.exit_rect):
-            self.sound.play("win")
             self.cleared_levels.add(self.level_index)
             key = str(self.level_index)
             prev_best = self.best_times.get(key)
@@ -847,10 +895,15 @@ class Game:
                 self.best_times[key] = self.stage_timer
             self.unlocked_level = max(self.unlocked_level, min(NUM_LEVELS - 1, self.level_index + 1))
             if self.level_index + 1 < NUM_LEVELS:
+                self.sound.play("win")
                 self._begin_level_transition(self.level_index + 1)
             else:
                 self._write_save(self.level_index)
-                self.state = "VICTORY"
+                self.narrator.stop(self.sound)
+                self.sound.set_act(TITLE_THEME)
+                self.ending_time = 0.0
+                self.touch.clear()
+                self.state = "ENDING"
 
         self._update_camera(dt, climb_aim_y=inp.move_y)
 
@@ -1026,6 +1079,8 @@ class Game:
             self._draw_settings()
         elif self.state == "STAGE_SELECT":
             self._draw_stage_select()
+        elif self.state == "ENDING":
+            ending.draw_ending(self.canvas, self)
         else:
             shake_scale = {"full": 1.0, "reduced": 0.4, "off": 0.0}.get(self.settings.screen_shake, 1.0)
             eff_shake = self.shake_mag * shake_scale
@@ -1085,8 +1140,6 @@ class Game:
                     ent.draw(self.canvas, cx, cy)
             if self.state != "LEVEL_TRANSITION":
                 self.player.draw(self.canvas, cx, cy)
-            for td in self.level.tides:
-                td.draw(self.canvas, cx, cy, self.global_time)
             for part in self.particles:
                 part.draw(self.canvas, cx, cy)
             for ft in self.floating_texts:
@@ -1103,19 +1156,23 @@ class Game:
             if self.state != "LEVEL_TRANSITION":
                 draw_hud(self.canvas, self, NUM_LEVELS)
 
-            if self.state == "PLAYING" and self.banner_timer <= 0.0:
-                for td in self.level.tides:
-                    if not td.is_escape or not td.triggered or not (td.x - VIRTUAL_WIDTH < cx < td.x + td.w):
-                        continue
-                    remaining = max(0.0, td.start_delay - td.elapsed)
-                    if remaining > 0.0:
-                        message = f"WATER RISES IN {math.ceil(remaining)} - CLIMB THE LEDGES!"
-                    elif td.current_y > td.y_high:
-                        message = "WATER RISING - UPPER LEDGES STAY SAFE"
-                    else:
-                        message = "HIGH WATER - UPPER LEDGES STAY SAFE"
-                    draw_text_pop(self.canvas, message, self.font_sm, COL_GOLD, VIRTUAL_WIDTH // 2, 46, shadow_offset=1)
-
+            if self.state == "PLAYING" and self.narrator.caption:
+                caption = self.narrator.caption
+                x = VIRTUAL_WIDTH // 2
+                y = self.caption_y
+                width = self.font_sm.size(caption)[0] + 16
+                self.canvas.fill(INK, (x-width//2, y-3, width, 18))
+                draw_text_pop(self.canvas, caption, self.font_sm, CREAM, x, y)
+            if self.state == "PLAYING":
+                for fish in self.level.collectibles:
+                    if (not fish.collected and not fish.following
+                            and abs(fish.x - self.player.x) < 85 and abs(fish.y - self.player.y) < 80):
+                        label = "BITE"
+                        if not self.touch.should_show(self.settings.touch_mode):
+                            label += " " + self.settings.format_binding("attack")
+                        label_y = fish.y-cy-23 if fish.y-cy > 65 else fish.y-cy+12
+                        draw_text_pop(self.canvas, label, self.font_sm, COL_GOLD,
+                                      round(fish.x-cx), round(label_y), shadow_offset=1)
             if self.state == "PLAYING" and self.touch.should_show(self.settings.touch_mode):
                 self.touch.draw(self.canvas, self.font_sm, self.player.has_dash)
 
@@ -1140,6 +1197,7 @@ class Game:
                     button_mode=True,
                 )
             elif self.state == "VICTORY":
+                ending.draw_ending(self.canvas, self, still=True)
                 mins = int(self.run_time // 60)
                 secs = self.run_time % 60
                 fish_n = len(self.collected_fish_ids)
@@ -1157,12 +1215,6 @@ class Game:
                         ("Press SPACE or ENTER to Play Again", COL_UI_TEXT),
                     ],
                 )
-                # Panoramic Earth view badge below the victory title
-                pygame.draw.circle(self.canvas, (52, 132, 232), (38, 42), 18)
-                pygame.draw.circle(self.canvas, (76, 188, 112), (34, 38), 7)
-                pygame.draw.circle(self.canvas, (235, 245, 255), (44, 36), 4)
-                pygame.draw.circle(self.canvas, (145, 210, 255), (38, 42), 18, 1)
-
         if not self.headless:
             scaled = pygame.transform.scale(self.canvas, self.screen.get_size())
             self.screen.blit(scaled, (0, 0))
@@ -1310,6 +1362,7 @@ class Game:
             if RECT_PAUSE.collidepoint(tx, ty):
                 self.touch.clear()
                 self.pause_menu_index = 0
+                self.narrator.stop(self.sound)
                 self.state = "PAUSED"
             elif RECT_RESTART.collidepoint(tx, ty):
                 self.touch.clear()
@@ -1322,6 +1375,8 @@ class Game:
                     return
         elif self.state == "LEVEL_TRANSITION":
             self._finish_level_transition()
+        elif self.state == "ENDING":
+            self._finish_ending()
         elif self.state == "VICTORY":
             self.start_new_game()
 
@@ -1392,6 +1447,7 @@ class Game:
             if self.settings.matches_event_key(event.key, "pause") or event.key == pygame.K_ESCAPE:
                 self.touch.clear()
                 self.pause_menu_index = 0
+                self.narrator.stop(self.sound)
                 self.state = "PAUSED"
             elif self.settings.matches_event_key(event.key, "restart"):
                 self.restart_current_stage()
@@ -1416,6 +1472,11 @@ class Game:
                 self._activate_pause_option(4)
         elif self.state == "LEVEL_TRANSITION" and event.key in (pygame.K_SPACE, pygame.K_RETURN):
             self._finish_level_transition()
+        elif self.state == "ENDING":
+            if event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_ESCAPE):
+                self._finish_ending()
+            elif event.key == pygame.K_m:
+                self._toggle_mute()
         elif self.state == "VICTORY":
             if event.key in (pygame.K_SPACE, pygame.K_RETURN):
                 self.start_new_game()

@@ -15,7 +15,7 @@
 
 Deep beneath the city streets, a toxic bio-leak has mutated the underground rat population into an aggressive, evolving swarm. No longer confined to the drains, the mutant rats have begun scaling the city—overtaking fire escapes, construction cranes, storm clouds, and even an orbital lunar citadel.
 
-You play as a sharp-eyed black-and-white cat on a relentless climb to the top. Armed with lightning-fast 8-directional dashes, razor-sharp wall-climbing agility, and an instinct for golden fish treats, you must fight your way out of the flooded sewers, cross rain-slick neon rooftops, leap across high-altitude cloud banks, and confront the **Sewer Brute** and **Rat Emperor** to end the outbreak for good.
+You play as a sharp-eyed black-and-white cat on a relentless climb to the top. Armed with lightning-fast 8-directional dashes, razor-sharp wall-climbing agility, and an instinct for golden fish treats, you must fight your way out of the sewers, cross rain-slick neon rooftops, leap across high-altitude cloud banks, and confront the **Sewer Brute** and **Rat Emperor** to end the outbreak for good.
 
 ---
 
@@ -26,9 +26,11 @@ You play as a sharp-eyed black-and-white cat on a relentless climb to the top. A
   - **8-Directional Air Dash** with directional animations (horizontal, vertical, diagonal), ghost afterimages, hitstop frames, and wavedash momentum transfers.
   - **Wall Slide, Wall Jump & Stamina-Managed Climbing** with animated paw-scramble and landing crouch poses.
   - **Expressive Character & Enemy Animations**: Multi-frame cat sprites (standing idle, stand-to-sit transition, sitting, walk, head-low prowl, airborne-suspension sprint, jump/apex/fall, cushioned landing, wall slide/climb, bite, and slam) alongside outlined quadruped mutant rats with idle/walk/attack/hurt/6-frame death collapse states.
-  - **Interactive Traversal & World Elements**: Mid-air Dash Crystals, Crumble Blocks, Moving Platforms (`crate`, `train`, `debris`, `hive`), Balloon Jump Pads, Energy Bounce Orbs, Breakable Cracked Walls (`X`), Knockable Props (cans, crates, pots, mutagen barrels), Valves/Levers/Consoles (`SwitchGate`), cyclic & escape `TideWater` basins, `GravityField` zones, Cat Food Bowl Checkpoints, and 15 Golden Fish Treats.
+  - **Interactive Traversal & World Elements**: Mid-air Dash Crystals, Crumble Blocks, Moving Platforms (`crate`, `train`, `debris`, `hive`), Balloon Jump Pads, Energy Bounce Orbs, Breakable Cracked Walls (`X`), Knockable Props (cans, crates, pots, mutagen barrels), Valves/Levers/Consoles (`SwitchGate`), `GravityField` zones, Cat Food Bowl Checkpoints, and 15 Golden Fish Treats.
+- **Golden fish** require a bite and a landing. Face the fish and press C or L (or tap Bite) as you reach it. In the air, release Down first to avoid a slam. Finish on a stable surface to keep the catch.
+- **Narration** plays during quiet stretches of the climb. The voice has subtitles, and the music dips during speech. The final hatch opens a short ending after the Rat Emperor fight. Tap or press Space or Enter to skip to the results.
 - **15 Handcrafted Stages Across 5 Elevation Biomes**:
-  - **Levels 1–3 · Sewers** teach jumping, dashing, pump-basin tides, floodgate valves, flood escapes, and wall kicks before the Sewer Brute.
+  - **Levels 1–3 · Sewers** teach jumping, dashing, airborne fish catches, valves, and wall kicks before the Sewer Brute.
   - **Levels 4–6 · Industrial Underground** introduce trains, conveyors, chemical vats, shutdown levers, and fan shafts leading to the Mechanized Rat.
   - **Levels 7–9 · Above the City** take the cat from balloon jumps and cat-vents on neon roofs into containment labs and Experiment R-09.
   - **Levels 10–12 · Launch Facility** connect the Gantry Defender, the windy launch tower, and the Flight Commander in low gravity.
@@ -52,7 +54,7 @@ Designed with clean separation of concerns, zero external asset dependencies, an
 - **Data-Driven Entities & Physics**: [entities.py](src/cathunter/entities.py) implements axis-separated AABB collision, corner correction, coyote/buffer timers, and table-driven enemy specifications (`RAT_SPECS`).
 - **Performance-Optimized Rendering**: [renderer.py](src/cathunter/renderer.py) caches static per-stage tile layers (`#`, `-`, `^` and moving-platform tracks), sky gradients, scrolling sewer brickwork, Earth horizon strips, and composited outlined text surfaces, while [sprites.py](src/cathunter/sprites.py) caches compiled ASCII pixel grids (`_PIXEL_ROW_CACHE`). In a 300-frame headless benchmark across 5 stages, total frame time dropped from `0.694s` to `0.382s` (**1.82× faster**, cutting `pygame.draw.rect` calls by 78%).
 - **Procedural Assets & Audio**: [sprites.py](src/cathunter/sprites.py) renders pixel-art character animations and props onto `480×270` virtual surfaces scaled cleanly to the window, and [score.py](scripts/score.py) renders layered synthesizers, percussion, and sound effects to the bundled audio files.
-- **Automated Verification**: [test_mechanics.py](tests/test_mechanics.py) validates physics, combat, persistence, interactive objects, mobile menu navigation, and graph reachability across all 15 maps. [test_level_routes.py](tests/test_level_routes.py) replays movement inputs across all 15 stages, checks fish collection and safe landings, exercises water retries, and checks every basin and moving-platform track. [test_presentation.py](tests/test_presentation.py) verifies animation poses, audio recordings, title-screen music switching, and boss-engaged music triggers. See the [level design notes](docs/level-design.md) for the campaign audit and testing limits.
+- **Automated Verification**: [test_mechanics.py](tests/test_mechanics.py) validates physics, combat, persistence, interactive objects, mobile menu navigation, and graph reachability across all 15 maps. [test_level_routes.py](tests/test_level_routes.py) replays movement inputs across all 15 stages, checks fish collection and safe landings, rides each elevator through both turnarounds, and checks every moving-platform track. [test_presentation.py](tests/test_presentation.py) verifies animation poses, audio recordings, title-screen music switching, and boss-engaged music triggers. See the [level design notes](docs/level-design.md) for the campaign audit and testing limits.
 
 ### Project Structure
 
@@ -62,6 +64,8 @@ src/cathunter/
 ├── __init__.py      # Package entrypoint
 ├── __main__.py      # `python -m cathunter` runner
 ├── constants.py     # Physics constants and biome color palettes
+├── ending.py        # Orbital observation deck finale
+├── narration.py     # Voice timing, line selection and subtitles
 ├── entities.py      # Player physics, MutatedRat AI/routes, and interactive objects
 ├── game.py          # State machine, simulation loop, menus, and input handling
 ├── levels.py        # 15 ASCII level definitions and safe patrol-route computation
@@ -134,3 +138,9 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy uv run python -m unittest discover -
 ## License
 
 MIT License — see [LICENSE](LICENSE).
+
+## Narration credits
+
+The dialogue in [narration.py](src/cathunter/narration.py) was synthesized offline using [Piper's US English LibriTTS high voice](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/libritts/high/MODEL_CARD), speaker 3. The recordings use slower phrasing, added pauses, EQ, compression and light reverb. Only the rendered MP3s ship with the game.
+
+The voice model uses [LibriTTS](https://www.openslr.org/60/), released under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See Heiga Zen et al., [LibriTTS, a corpus derived from LibriSpeech for text-to-speech](https://arxiv.org/abs/1904.02882), 2019.
