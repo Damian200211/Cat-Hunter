@@ -9,6 +9,15 @@ AUDIO = Path(__file__).resolve().parent / "assets" / "audio"
 TITLE_THEME = 0
 BOSS_THEME = 6
 FINAL_BOSS_THEME = 7
+BOSS_THEMES: dict[str, int] = {
+    "Sewer Brute": 6,
+    "Mechanized Rat": 8,
+    "Experiment R-09": 9,
+    "Gantry Defender": 10,
+    "Flight Commander": 11,
+    "Rat Emperor": FINAL_BOSS_THEME,
+}
+MAX_THEME = 11
 
 
 class SoundManager:
@@ -46,8 +55,8 @@ class SoundManager:
             self.enabled = False
 
     def set_act(self, act: int, force: bool = False) -> None:
-        """Zero selects the title score, 6 selects boss score, 7 selects final boss score."""
-        act = max(TITLE_THEME, min(FINAL_BOSS_THEME, int(act)))
+        """Zero selects the title score; 6-11 select per-boss scores (7 is final boss)."""
+        act = max(TITLE_THEME, min(MAX_THEME, int(act)))
         if act == self.current_act and not force:
             return
         self.current_act = act

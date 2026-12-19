@@ -50,7 +50,7 @@ from cathunter.renderer import (
 )
 from cathunter.savegame import SaveData, SaveManager
 from cathunter.settings import ACTION_LABELS, SettingsManager
-from cathunter.sound import BOSS_THEME, FINAL_BOSS_THEME, SoundManager, TITLE_THEME
+from cathunter.sound import BOSS_THEME, BOSS_THEMES, FINAL_BOSS_THEME, SoundManager, TITLE_THEME
 from cathunter.title import AMBER, CREAM, INK, draw_lookout, option_rect
 from cathunter.touch import RECT_PAUSE, RECT_RESTART, TouchController
 
@@ -593,7 +593,11 @@ class Game:
             if not was_tele and rat.telegraph_timer > 0.0 and rat.kind in ("rat_king", "rat_overlord"):
                 self.sound.play("boss_warn")
             if rat.alive and rat.engaged and rat.kind in ("rat_king", "rat_overlord"):
-                target_theme = FINAL_BOSS_THEME if rat.kind == "rat_overlord" else BOSS_THEME
+                target_theme = (
+                    FINAL_BOSS_THEME
+                    if rat.kind == "rat_overlord"
+                    else BOSS_THEMES.get(self.level.boss_name, BOSS_THEME)
+                )
                 if self.sound.current_act != target_theme:
                     self.sound.set_act(target_theme)
             if not rat.alive:

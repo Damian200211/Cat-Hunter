@@ -195,10 +195,12 @@ class TestCatHunterMechanics(unittest.TestCase):
             game.step(1 / 60, InputState(move_x=1, dash_pressed=True))
             self.assertTrue(astro.alive)
 
-            # Only bosses take multiple bites (6 hits); all regular rats die in 1 hit
+            # Only bosses take multiple bites (7 for rat_king, 10 for final rat_overlord); regular rats die in 1 hit
             for kind, spec in RAT_SPECS.items():
-                if kind in ("rat_king", "rat_overlord"):
-                    self.assertEqual(spec[2], 6)
+                if kind == "rat_king":
+                    self.assertEqual(spec[2], 7)
+                elif kind == "rat_overlord":
+                    self.assertEqual(spec[2], 10)
                 else:
                     self.assertEqual(spec[2], 1)
 
@@ -262,13 +264,13 @@ class TestCatHunterMechanics(unittest.TestCase):
             game.load_stage(14)
             self.assertEqual(game.level.biome, "space")
             boss = next(r for r in game.level.rats if r.kind == "rat_overlord")
-            self.assertEqual(boss.max_hp, 6)
+            self.assertEqual(boss.max_hp, 10)
             self.assertTrue(game.level.requires_boss_clear)
             game.player.x = float(game.level.exit_rect.x)
             game.player.y = float(game.level.exit_rect.y)
             game.step(1 / 60, InputState())
             self.assertEqual(game.state, "PLAYING")
-            for _ in range(5):
+            for _ in range(9):
                 boss.invuln_timer = 0.0
                 self.assertFalse(boss.take_damage(1))
             boss.invuln_timer = 0.0
@@ -1142,7 +1144,7 @@ class TestCatHunterMechanics(unittest.TestCase):
             game.start_new_game()
             game.banner_timer = 0.0
 
-            # 1. Biting a 6-HP spiked boss (rat_king) deals 1 dmg and rebounds safely across follow-up frames
+            # 1. Biting a 7-HP spiked boss (rat_king) deals 1 dmg and rebounds safely across follow-up frames
             boss = MutatedRat(160, 226, kind="rat_king")
             game.level.rats = [boss]
             game.level.tiles = []
@@ -1155,7 +1157,7 @@ class TestCatHunterMechanics(unittest.TestCase):
             game.step(1 / 60, InputState(move_x=1, attack_pressed=True))
             for _ in range(30):
                 game.step(1 / 60, InputState())
-            self.assertEqual(boss.hp, 5)
+            self.assertEqual(boss.hp, 6)
             self.assertEqual(game.player.health, 3)
 
             # 2. Stacked spiked rats on same tile: both defeated in one bite without hurting player
@@ -1389,10 +1391,10 @@ class TestCatHunterMechanics(unittest.TestCase):
             boss = next(r for r in game.level.rats if r.kind == "rat_overlord")
             self.assertEqual(boss.boss_phase, 1)
             self.assertEqual(len(game._active_one_ways()), len(game.level.one_way_rects))
-            boss.hp = 4
+            boss.hp = 6
             self.assertEqual(boss.boss_phase, 2)
             self.assertGreater(len(game._active_one_ways()), len(game.level.one_way_rects))
-            boss.hp = 2
+            boss.hp = 3
             self.assertEqual(boss.boss_phase, 3)
 
             # 4. Skins, Assist Mode (5 HP), Screen Shake, Stage Select & Climb Camera Look-Ahead

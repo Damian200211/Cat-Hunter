@@ -949,8 +949,8 @@ RAT_SPECS: dict[str, tuple[int, int, int, float, bool]] = {
     "storm_rat": (16, 13, 1, 26.0, False),
     "astro_rat": (16, 14, 1, 40.0, True),
     "zero_g": (15, 13, 1, 38.0, False),
-    "rat_king": (28, 22, 6, 56.0, True),
-    "rat_overlord": (30, 24, 6, 64.0, True),
+    "rat_king": (28, 22, 7, 56.0, True),
+    "rat_overlord": (30, 24, 10, 66.0, True),
 }
 
 
@@ -1043,10 +1043,10 @@ class MutatedRat:
     @property
     def boss_phase(self) -> int:
         if self.kind != "rat_overlord":
-            return 1 if self.hp > 3 else 2
-        if self.hp >= 5:
+            return 1 if self.hp > 4 else 2
+        if self.hp >= 8:
             return 1
-        if self.hp >= 3:
+        if self.hp >= 4:
             return 2
         return 3
 
@@ -1078,7 +1078,12 @@ class MutatedRat:
             self.facing = 1 if dx >= 0 else -1
             roll = random.random()
             if roll < 0.45:
-                spreads = (-1.5, -0.5, 0.5, 1.5) if enraged else (-1.0, 0.0, 1.0)
+                if is_overlord and phase == 3:
+                    spreads: tuple[float, ...] = (-2.0, -1.0, 0.0, 1.0, 2.0)
+                elif enraged:
+                    spreads = (-1.5, -0.5, 0.5, 1.5)
+                else:
+                    spreads = (-1.0, 0.0, 1.0)
                 for spread in spreads:
                     if is_overlord:
                         ang = math.atan2(dy, dx) + spread * 0.24
@@ -1106,7 +1111,7 @@ class MutatedRat:
                         )
                 if on_spit:
                     on_spit()
-                self.action_timer = 0.95 if phase == 3 else ((1.15 if enraged else 1.25) if is_overlord else 1.45)
+                self.action_timer = 0.88 if phase == 3 else ((1.10 if enraged else 1.22) if is_overlord else 1.45)
             elif is_overlord and roll < 0.75:
                 self.vx = self.facing * (225.0 if phase == 3 else (195.0 if phase == 2 else 175.0))
                 self.vy = -85.0 if (self.on_ground and phase == 1) else self.vy

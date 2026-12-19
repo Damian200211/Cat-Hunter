@@ -78,22 +78,18 @@ class PresentationTests(unittest.TestCase):
             g.render()
             g._handle_tap(option_rect(0, 4).center)
             self.assertEqual((g.state, g.sound.current_act), ("PLAYING", 5))
-            g.load_stage(2)
-            self.assertEqual(g.sound.current_act, 1)
-            boss3 = next(r for r in g.level.rats if r.kind == "rat_king")
-            g.player.x = boss3.x - 40
-            g.player.y = boss3.y
-            g.step(1 / 60, InputState())
-            self.assertTrue(boss3.engaged)
-            self.assertEqual(g.sound.current_act, 6)
-            g.load_stage(14)
-            self.assertEqual(g.sound.current_act, 5)
-            boss15 = next(r for r in g.level.rats if r.kind == "rat_overlord")
-            g.player.x = boss15.x - 40
-            g.player.y = boss15.y
-            g.step(1 / 60, InputState())
-            self.assertTrue(boss15.engaged)
-            self.assertEqual(g.sound.current_act, 7)
+            seen_boss_themes = set()
+            for stage_idx, expected_theme in ((2, 6), (5, 8), (8, 9), (9, 10), (11, 11), (14, 7)):
+                g.load_stage(stage_idx)
+                self.assertEqual(g.sound.current_act, stage_idx // 3 + 1)
+                boss = next(r for r in g.level.rats if r.kind in ("rat_king", "rat_overlord"))
+                g.player.x = boss.x - 40
+                g.player.y = boss.y
+                g.step(1 / 60, InputState())
+                self.assertTrue(boss.engaged)
+                self.assertEqual(g.sound.current_act, expected_theme)
+                seen_boss_themes.add(g.sound.current_act)
+            self.assertEqual(len(seen_boss_themes), 6)
 
     def test_recordings_and_mixer_playback(self):
         clips = list(AUDIO.glob("*.wav"))
