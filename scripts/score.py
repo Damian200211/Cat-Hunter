@@ -202,37 +202,14 @@ CHORDS = {
     "D": (38, 4, 7, 14), "Bm": (35, 3, 7, 10), "G": (31, 4, 7, 11),
     "A": (33, 4, 7, 14), "Em": (40, 3, 7, 10), "F#m": (42, 3, 7, 10),
     "C": (36, 4, 7, 11), "Am": (33, 3, 7, 10), "F": (29, 4, 7, 11),
-    # Dark Phrygian / tritone boss harmonies
-    "Dm": (38, 3, 7, 10), "Eb": (39, 4, 7, 11), "Gm": (31, 3, 7, 10),
-    "Bb": (34, 4, 7, 11), "Edim": (40, 3, 6, 10), "A7": (33, 4, 7, 10),
-    "Fm": (41, 3, 7, 10), "Gb": (42, 4, 7, 11), "Bbm": (34, 3, 7, 10),
-    "C7": (36, 4, 7, 10), "Db": (37, 4, 7, 11), "Gdim": (31, 3, 6, 10),
-    "C#m": (37, 3, 7, 10), "G#7": (32, 4, 7, 10), "D#dim": (39, 3, 6, 10),
-    "Ab": (32, 4, 7, 11), "Cm": (36, 3, 7, 10), "D7": (38, 4, 7, 10),
-    "Adim": (33, 3, 6, 10), "B7": (35, 4, 7, 10), "F#dim": (42, 3, 6, 10),
-}
-# The falling third / rising fifth from the opening returns in orbit.
-SCORE = [
-    (78, "Bm G D A Em G Bm A", [(0,78,3),(3,74,1),(4,81,5),(11,78,2),(13,76,3)]),
-    (94, "Am F C G Am Em F G", [(1,72,2),(4,69,2),(7,64,3),(12,67,1),(14,69,2)]),
-    (118, "Em C Am D Em G C D", [(0,64,2),(3,67,1),(6,71,2),(9,76,2),(12,74,2),(15,71,1)]),
-    (128, "G A F#m Bm G A D D", [(0,71,3),(4,74,1),(5,78,2),(8,76,3),(12,73,1),(14,69,2)]),
-    (142, "Bm A G F#m Em G A A", [(0,71,2),(2,74,2),(5,78,3),(8,81,2),(11,76,2),(14,73,2)]),
-    (104, "D A Bm G Em Bm G A", [(0,78,3),(3,74,1),(4,81,4),(9,85,3),(12,83,2),(14,76,2)]),
-    # Boss Theme (index 6): Sewer Brute — slow, deep, ominous Phrygian/tritone dread
-    (86, "Dm Eb Gm A7 Bb Edim Dm A7", [(0,62,4),(5,63,3),(9,61,3),(13,58,4)]),
-]
-
-# Distinct tracks for each pre-final boss (index 7 is reserved for the uploaded Rat Emperor track).
-BOSS_SCORE = {
-    8: (98, "Fm Gb Bbm C7 Db Gdim Fm C7", [(0,65,3),(4,66,2),(8,64,3),(12,61,3)]),        # Mechanized Rat
-    9: (108, "C#m D F#m G#7 A D#dim C#m G#7", [(0,61,2),(3,62,3),(7,64,2),(11,60,3)]),  # Experiment R-09
-    10: (114, "Gm Ab Cm D7 Eb Adim Gm D7", [(0,67,2),(4,68,2),(8,66,3),(12,63,2)]),     # Gantry Defender
-    11: (124, "Em F Am B7 C F#dim Em B7", [(0,64,2),(2,65,2),(6,67,2),(10,63,3),(14,64,2)]),  # Flight Commander
 }
 
 
-def music(act, bpm, progression, phrase):
+def title_music():
+    # The falling third and rising fifth return in Blue Marble.
+    bpm = 78
+    progression = "Bm G D A Em G Bm A".split()
+    phrase = [(0,78,3), (3,74,1), (4,81,5), (11,78,2), (13,76,3)]
     beat = 60 / bpm
     mix = np.zeros((round(beat*64*RATE), 2))
 
@@ -254,113 +231,23 @@ def music(act, bpm, progression, phrase):
     snare[:round(.12*RATE)] += .34*voice(.12, 195, 144)
     hat = np.diff(voice(.11, 24000, shape="air"))
     for bar in range(16):
-        is_boss = act in (6, 8, 9, 10, 11)
-        root, third, fifth, colour = CHORDS[progression.split()[bar % 8]]
+        root, third, fifth, colour = CHORDS[progression[bar % 8]]
         down = bar*4
         chord = [root+12+i for i in (0, third, fifth, colour)]
         for i, pitch in enumerate(chord):
-            pad_shape = "eerie_pad" if is_boss else "pad"
-            note(down, 5.7, pitch, .085 if is_boss else .095, pad_shape, (i-1.5)*.47, .22 if is_boss else .25, .85)
-        if act == 6:
-            # Sewer Brute: deep, slow detuned sub-drone and brooding low chord swell
-            note(down, 6.2, root - 12, .20, "sine", 0, .45, .65)
-            note(down, 5.8, root, .16, "eerie_pad", -.08, .55, .75)
-            for i, pitch in enumerate(chord):
-                note(down, 6.0, pitch - 12, .062, "eerie_pad", (i-1.5)*.45, .65, .72)
-            # Slow, weighty heartbeat thud in the distance (no frantic hats/snares)
-            place(down, kick, .18)
-            place(down + 0.75, kick, .105)
-            if bar % 2 == 1:
-                note(down + 2.5, 1.8, root + (1 if bar % 4 == 3 else 6), .11, "reed", .06, .18, 1.35)
-            # Distant ominous bell toll every two bars
-            if bar % 2 == 0:
-                note(down, 4.2, root + (0 if bar % 4 == 0 else 6), .075, "bell", .32 if bar % 4 else -.32, .03, 1.1)
-                note(down + 1.5, 3.6, root + 12, .032, "sine", -.32 if bar % 4 else .32, .08, 1.0)
-            # Sparse, haunting low-register motif drifting across empty space
-            if bar % 2 == 0:
-                for i, (on, pitch, dur) in enumerate(phrase):
-                    start = down + on/2
-                    note(start, dur/2 + .85, pitch, .098, "reed", -.06, .09, .95)
-                    note(start + .9, dur/2 + 1.2, pitch, .032, "sine", .52, .12, .85)
-                    if i in (1, 3):
-                        note(start + 1.35, dur/2 + 1.1, pitch - 1, .022, "glass", -.56, .08, 1.0)
-            continue
-        if act == 8:
-            # Mechanized Rat: heavy industrial piston stomp & grinding square bass
+            note(down, 5.7, pitch, .095, "pad", (i-1.5)*.47, .25, .85)
+        note(down, 3.8, root, .21, "pluck")
+        if bar >= 8:
             for b in (0, 2):
-                note(down + b, 1.4, root, .20, "square", -.05, .01, 1.8)
-                place(down + b, kick, .22)
-            for b in (1, 3):
-                place(down + b, snare, .135, .18 if b == 1 else -.18)
-                note(down + b, .65, root + 6, .09, "bell", -.22 if b == 1 else .22, .004, 2.2)
-            for tick in (1, 3, 5, 7):
-                place(down + tick/2, hat, .032, .35 if tick % 4 == 1 else -.35)
-            if bar % 2 == 0:
-                for on, pitch, dur in phrase:
-                    note(down + on/2, dur/2 + .4, pitch, .105, "reed", -.04, .03, 1.2)
-            continue
-        if act == 9:
-            # Experiment R-09: eerie bio-lab pulsing glass monitor & unstable low swell
-            note(down, 5.4, root - 12, .17, "sine", 0, .35, .75)
-            for tick in range(0, 8, 2):
-                p_ping = chord[(tick // 2) % 4] + (12 if bar % 2 else 0)
-                note(down + tick/2, .7, p_ping, .062, "glass", -.44 if tick % 4 else .44, .005, 1.5)
-            place(down, kick, .17)
-            if bar % 2 == 1:
-                place(down + 1.5, kick, .12)
-                place(down + 3, hat, .035, .28)
-            for on, pitch, dur in phrase:
-                if bar % 2 == 0 or on in (0, 7):
-                    start = down + on/2
-                    note(start, dur/2 + .6, pitch + (1 if bar >= 8 else 0), .092, "reed", .08, .05, 1.0)
-                    note(start + .5, dur/2 + .8, pitch + 12, .026, "glass", -.50, .02, 1.3)
-            continue
-        if act == 10:
-            # Gantry Defender: robotic hangar lockdown & crisp mechanical pulse
-            for tick in range(8):
-                b_p = root + (12 if tick in (3, 7) else 0)
-                note(down + tick/2, .45, b_p, .13 if tick % 2 == 0 else .09, "pluck", -.04, .006, 1.7)
-            for b in (0, 1.5, 2, 3):
-                place(down + b, kick, .19)
-            for b in (1, 3):
-                place(down + b, snare, .12)
-            arp_g = [0, 2, 3, 1, 2, 0, 3, 2]
-            for tick in range(0, 8, 2 if bar < 8 else 1):
-                note(down + tick/2, .65, chord[arp_g[tick]] + 12, .048, "bell", -.38 if tick % 2 else .38, .006, 1.6)
-            if bar % 2 == 0:
-                for on, pitch, dur in phrase:
-                    note(down + on/2, dur/2 + .35, pitch + 12, .088, "saw", .06, .018, 1.15)
-            continue
-        if act == 11:
-            # Flight Commander: high-altitude launch countdown urgency
-            for tick in range(8):
-                note(down + tick/2, .48, root + (12 if tick in (2, 5, 7) else 0), .135, "saw" if tick % 2 == 0 else "pluck", -.05, .005, 1.6)
-            for b in (0, 1, 2, 3):
-                place(down + b, kick, .20)
-            for b in (1, 3):
-                place(down + b, snare, .13)
-            for tick in range(8):
-                place(down + tick/2, hat, .036 if tick % 2 else .018, .35 if tick % 2 else -.35)
-            arp_f = [0, 1, 2, 3, 2, 3, 1, 2]
-            for tick in range(8):
-                note(down + tick/2, .72, chord[arp_f[tick]] + 12, .052, "glass", -.45 if tick % 2 else .45, .005, 1.45)
-            for on, pitch, dur in phrase:
-                note(down + on/2, dur/2 + .35, pitch + 12, .102, "lead", -.06, .014, 1.05)
-            continue
-        for b in ([0] if act == 0 else [0, 1.5, 2.75] if act in (2,4) else [0, 2.5]):
-            note(down+b, 3.8 if act == 0 else 1.48, root+(12 if b == 1.5 else 0), .21, "pluck")
-        if act or bar >= 8:
-            for b in ([0, 2] if act in (0,1,5) else [0, 1.5, 2.5] if act==2 else [0,1,2,3]):
                 place(down+b, kick, .21)
-            for b in ([2] if act in (0,1,5) else [1,3]):
-                place(down+b, snare, .145)
-            for tick in range(1,8,1 if act in (2,3,4) else 2):
-                place(down+tick/2, hat, .043 if tick%2 else .018, .32)
-        arp = ([0,2,1,3,2,1,3,2] if act in (0,1,3) else [0,1,2,1,3,2,1,2])
-        for tick in range(0,8,2 if act in (0,1,5) and bar < 8 else 1):
+            place(down+2, snare, .145)
+            for tick in range(1, 8, 2):
+                place(down+tick/2, hat, .043, .32)
+        arp = [0,2,1,3,2,1,3,2]
+        for tick in range(0, 8, 2 if bar < 8 else 1):
             pitch = chord[arp[tick]]+12
             pan = -.38 if tick%3 else .42
-            note(down+tick/2, .91, pitch, .062, "bell" if act in (0,1,5) else "pluck", pan)
+            note(down+tick/2, .91, pitch, .062, "bell", pan)
             note(down+tick/2+.75, 1, pitch, .022, "sine", -pan)
         if bar%2 == 0 and bar not in (6,):
             for i, (on, pitch, dur) in enumerate(phrase):
@@ -368,22 +255,21 @@ def music(act, bpm, progression, phrase):
                     pitch = [chord[2]+12, chord[1]+12, chord[3]+12, chord[2]+12, chord[1]+12, chord[0]+12][i]
                 if bar >= 8 and i in (1,3):
                     pitch += 12
-                kind = ("bell","pluck","reed","lead","lead","bell")[act]
                 start = down+on/2
-                note(start, dur/2+.35, pitch, .123, kind, -.08, .018, .95)
+                note(start, dur/2+.35, pitch, .123, "bell", -.08, .018, .95)
                 for delay, level, pan in ((.75,.039,.58),(1.5,.018,-.64)):
                     note(start+delay, dur/2+.48, pitch, level, "sine", pan)
-    master = np.tanh(mix * (1.35 if act in (6, 8, 9, 10, 11) else 1.55))
-    master *= (.088 if act == 0 else .078 if act in (6, 8, 9, 10, 11) else .069) / np.sqrt(np.mean(master**2))
+    master = np.tanh(mix * 1.55)
+    master *= .088 / np.sqrt(np.mean(master**2))
     subprocess.run(["ffmpeg","-loglevel","error","-y","-f","f32le","-ar",str(RATE),"-ac","2",
-                    "-i","-","-b:a","96k",str(OUT / f"theme{act}.mp3")],
+                    "-i","-","-b:a","96k",str(OUT / "theme0.mp3")],
                    input=master.astype("<f4").tobytes(), check=True)
 
 
 if __name__ == "__main__":
+    import soundtrack
+
     OUT.mkdir(exist_ok=True)
     effects()
-    for index, arrangement in enumerate(SCORE):
-        music(index, *arrangement)
-    for index, arrangement in BOSS_SCORE.items():
-        music(index, *arrangement)
+    title_music()
+    soundtrack.render_all()

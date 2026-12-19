@@ -1,5 +1,6 @@
 """The voice that follows the cat up from the drains."""
 
+from bisect import bisect_right
 import random
 
 # Each caption is a breath in the recorded performance.
@@ -27,10 +28,79 @@ LINES = {
     "crown": ("Still just a rat under that crown.", "Bit crunchier, I suppose."),
     "evidence": ("Was it worth it?", "Oh, you've swallowed the evidence."),
     "again": ("The ledge hasn't changed.", "You have."),
+    "afternoon": (
+        "I spent an hour on the first jump.",
+        "You may think that's a long time.",
+        "I was deciding where to put it.",
+    ),
+    "view": (
+        "Oh.",
+        "I had something quite profound to say",
+        "about the view from up there.",
+        "It'll keep.",
+    ),
+    "wider": (
+        "I'm trying to think of something helpful.",
+        "I suspect you would prefer",
+        "a slightly wider ledge.",
+    ),
+    "almost": (
+        "From here, those attempts look identical.",
+        "But you know exactly which one",
+        "you nearly had.",
+    ),
+    "escape": (
+        "If it's any consolation,",
+        "from the fish's point of view,",
+        "that went remarkably well.",
+    ),
+    "count": (
+        "There. How long did that take?",
+        "A second?",
+        "Do we count the times you missed?",
+        "I think we ought to.",
+    ),
+    "time": (
+        "I was going to say, take your time.",
+        "But of course, it's your time.",
+        "I've been spending it rather freely.",
+    ),
+    "silence": (
+        "You're very good at this part.",
+        "I keep getting the urge",
+        "to fill the silence.",
+    ),
+    "windows": (
+        "At night, I used to count lit windows.",
+        "It was a way of counting people.",
+        "It took me years to notice",
+        "that I never counted my own.",
+    ),
+    "lift": (
+        "I put that lift in to help you.",
+        "Then I made you jump to reach it.",
+        "I'm sorry about that.",
+    ),
+    "edge": (
+        "When I drew the sky,",
+        "I meant the game to end there.",
+        "Then I wondered what a cat would do",
+        "if it found an edge.",
+    ),
+    "planet": (
+        "I gave you a whole planet to look at.",
+        "And here I am,",
+        "looking at a very small cat.",
+    ),
+    "six": (
+        "I gave six of the rats names.",
+        "It seemed important at the time.",
+        "I wonder if any of them named you.",
+    ),
     "home": ("Well, little hunter. You made it.", "Which of those lights still feels like home?"),
 }
 
-# Seconds to the second breath and the end of each recording.
+# Each time marks the end of one caption, in seconds from the start of the clip.
 TIMES = {
     "height": (1.41, 3.94),
     "paws": (2.33, 4.46),
@@ -55,6 +125,19 @@ TIMES = {
     "crown": (2.45, 4.26),
     "evidence": (1.36, 3.52),
     "again": (2.15, 3.21),
+    "afternoon": (2.55, 4.91, 7.43),
+    "view": (1.04, 2.91, 5.51, 6.94),
+    "wider": (2.8, 4.36, 6.26),
+    "almost": (2.94, 4.67, 5.96),
+    "escape": (1.99, 3.7, 5.82),
+    "count": (2.18, 3.57, 6.03, 7.76),
+    "time": (2.77, 5.12, 7.65),
+    "silence": (2.32, 3.56, 5.17),
+    "windows": (2.72, 5.22, 7.11, 9.23),
+    "lift": (2.3, 4.88, 6.67),
+    "edge": (1.64, 3.4, 5.46, 7.13),
+    "planet": (2.69, 3.97, 6.12),
+    "six": (2.45, 4.98, 7.49),
     "home": (3.11, 5.78),
 }
 
@@ -68,8 +151,10 @@ LOCAL_LINES = {
     range(12, 15): ("sill", "crown"),
 }
 GENERAL_LINES = ("height", "paws", "shadow", "bowl", "brave", "nine", "stars", "moon")
-JOKES = {"nose", "sleep", "research", "box", "crown", "evidence", "nine"}
-MIN_SILENCE = 12.0
+STAGE_STORIES = {0: "afternoon", 6: "windows", 8: "six", 11: "edge", 12: "planet"}
+JOKES = {"nose", "sleep", "research", "box", "crown", "evidence", "nine",
+         "afternoon", "lift", "escape", "view", "wider"}
+REACTION_SILENCE = 40.0
 
 
 class Narrator:
@@ -79,33 +164,61 @@ class Narrator:
         self.last = None
         self.key = None
         self.elapsed = 0.0
-        self.silence = MIN_SILENCE
+        self.spoken_acts = set()
+        self.silence = REACTION_SILENCE
+        self.delay = self.rng.uniform(18, 32)
         self.enter_stage(0)
 
     def enter_stage(self, index):
         self.local = next(lines for stages, lines in LOCAL_LINES.items() if index in stages)
+        self.act = index // 3
+        self.story = STAGE_STORIES.get(index)
+        self.retries = 0
+        self.ground_y = None
         self.reaction = None
-        self.delay = self.rng.uniform(5, 9)
+        # Carry the quiet period through stage changes and retries.
+        self.delay = max(10, self.delay)
+
+    def setback(self, lost_fish):
+        self.ground_y = None
+        self.retries += 1
+        self.reaction = None
+        if lost_fish:
+            self.react("escape")
+        elif self.retries >= 4:
+            self.react("almost")
+        elif self.retries >= 2:
+            self.react("wider")
+        else:
+            self.react("again")
+
+    def checkpoint(self):
+        if self.retries >= 2:
+            self.reaction = None
+            self.react("count")
+        self.retries = 0
 
     def react(self, key):
         # Give the pickup or respawn its own beat. Never interrupt a line.
-        if self.key or key in self.heard or self.silence < MIN_SILENCE:
+        if self.key or self.reaction or key in self.heard or self.silence < REACTION_SILENCE:
             return
         if key in JOKES and self.last in JOKES:
             return
         self.reaction = key
-        self.delay = .8
+        self.reaction_delay = .8
 
-    def _pick_line(self):
-        # Local observations and reactions play once per run. Only cycle
-        # the general musings if the player spends a long time exploring.
-        for pool in (self.local, GENERAL_LINES):
-            options = [key for key in pool if key not in self.heard
-                       and not (self.last in JOKES and key in JOKES)]
-            if options:
-                return self.rng.choice(options)
-        self.heard.difference_update(GENERAL_LINES)
-        return self.rng.choice([key for key in GENERAL_LINES if key != self.last and key not in JOKES])
+    def _pick_line(self, idle_time):
+        # One unscripted choice per act. Location stories are possibilities,
+        # not compulsory speeches on arrival.
+        if idle_time >= 8:
+            pool = ("time", "silence")
+        elif self.rng.random() < .25:
+            pool = GENERAL_LINES
+        else:
+            pool = self.local + ((self.story,) if self.story else ())
+        options = [key for key in pool if key not in self.heard
+                   and not (self.last in JOKES and key in JOKES)]
+        return self.rng.choice(options) if options else None
 
     def say(self, key, sound):
         self.reaction = None
@@ -121,24 +234,37 @@ class Narrator:
             sound.stop_voice()
             self.key = None
             self.silence = 0.0
-            self.delay = self.rng.uniform(28, 48)
+            self.delay = self.rng.uniform(70, 105)
 
-    def update(self, dt, sound, *, can_start=False):
+    def update(self, dt, sound, *, can_start=False, idle_time=0.0):
         if self.key:
             self.elapsed += dt
-            if self.elapsed >= TIMES[self.key][1]:
+            if self.elapsed >= TIMES[self.key][-1]:
                 self.stop(sound)
-        else:
-            self.silence += dt
-            self.delay -= dt
-            if self.reaction and self.delay < -4:
-                # The next safe landing came too late for this reaction.
+            return
+
+        self.silence += dt
+        self.delay -= dt
+        if self.reaction:
+            self.reaction_delay -= dt
+            if self.reaction_delay < -4:
                 self.reaction = None
-            if can_start and self.delay <= 0 and self.silence >= MIN_SILENCE:
-                self.say(self.reaction or self._pick_line(), sound)
+            elif can_start and self.reaction_delay <= 0:
+                self.say(self.reaction, sound)
+            return
+        if not can_start or self.delay > 0 or self.act in self.spoken_acts:
+            return
+        if idle_time >= 8 and idle_time < 20:
+            return
+        line = self._pick_line(idle_time)
+        if line:
+            self.spoken_acts.add(self.act)
+            self.say(line, sound)
+        else:
+            self.delay = self.rng.uniform(25, 45)
 
     @property
     def caption(self):
         if self.key:
-            return LINES[self.key][int(self.elapsed >= TIMES[self.key][0])]
+            return LINES[self.key][bisect_right(TIMES[self.key], self.elapsed)]
         return None

@@ -4,7 +4,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white)
 ![pygame-ce](https://img.shields.io/badge/Engine-pygame--ce%202.5.8-2E8B57)
-![Tests](https://img.shields.io/badge/Tests-53%20Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-61%20Passing-brightgreen)
 ![License](https://img.shields.io/badge/License-MIT-blue)
 
 ![CatHunter Gameplay Demo](assets/demo.gif)
@@ -28,14 +28,14 @@ You play as a sharp-eyed black-and-white cat on a relentless climb to the top. A
   - **Expressive Character & Enemy Animations**: Multi-frame cat sprites (standing idle, stand-to-sit transition, sitting, walk, head-low prowl, airborne-suspension sprint, jump/apex/fall, cushioned landing, wall slide/climb, bite, and slam) alongside outlined quadruped mutant rats with idle/walk/attack/hurt/6-frame death collapse states.
   - **Interactive Traversal & World Elements**: Mid-air Dash Crystals, Crumble Blocks, Moving Platforms (`crate`, `train`, `debris`, `hive`), Balloon Jump Pads, Energy Bounce Orbs, Breakable Cracked Walls (`X`), Knockable Props (cans, crates, pots, mutagen barrels), Valves/Levers/Consoles (`SwitchGate`), `GravityField` zones, Cat Food Bowl Checkpoints, and 15 Golden Fish Treats.
 - **Golden fish** require a bite and a landing. Face the fish and press C or L (or tap Bite) as you reach it. In the air, release Down first to avoid a slam. Finish on a stable surface to keep the catch.
-- **Narration** mixes questions about the hunt with dry jokes about life as a cat. The narrator follows the climb from the sewers to orbit and sometimes reacts when you bank a fish or return to a checkpoint. He waits for a quiet landing, and the music dips while he speaks. Each thought or punchline gets its own subtitle. The final hatch opens a short ending after the Rat Emperor fight. Tap or press Space or Enter to skip to the results.
+- **Narration** comes from the fellow who put the ledges there. He has a few regrets. He tells stories as you climb, notices big drops and lost fish, and remembers how many tries it took to reach the next checkpoint. He offers at most one unprompted observation per three-stage act. Reactions have a separate 40-second quiet period after any line. The music dips as he speaks, and the subtitles follow his delivery. The final hatch opens a short ending after the Rat Emperor fight. Tap or press Space or Enter to skip to the results.
 - **15 Handcrafted Stages Across 5 Elevation Biomes**:
   - **Levels 1–3 · Sewers** teach jumping, dashing, airborne fish catches, valves, and wall kicks before the Sewer Brute.
   - **Levels 4–6 · Industrial Underground** introduce trains, conveyors, chemical vats, shutdown levers, and fan shafts leading to the Mechanized Rat.
   - **Levels 7–9 · Above the City** take the cat from balloon jumps and cat-vents on neon roofs into containment labs and Experiment R-09.
   - **Levels 10–12 · Launch Facility** connect the Gantry Defender, the windy launch tower, and the Flight Commander in low gravity.
   - **Levels 13–15 · Orbit** lead through a low-gravity docking station and the Cosmic Hive to the 3-phase Rat Emperor.
-- **Original Soundtrack & Distinct Foley**: Includes a title theme, five act themes, an **intense, eerie boss theme (`theme6.mp3`)** that triggers only when the boss health bar engages (stopping the previous track cleanly on both desktop and WebAudio), and **27 redesigned, distinct sound effects**. Regenerate via `python scripts/score.py` (requires NumPy and FFmpeg only at authoring time).
+- **Original Soundtrack & Distinct Foley**: Each of the 15 stages has a quiet looping score. Each of the six bosses has a separate encounter theme. Reaching a checkpoint after a defeat or clearing the fight restores the stage music. Run `python scripts/soundtrack.py` to render the stage music and first five encounters, or `python scripts/score.py` to include the title music and 27 sound effects. Both scripts leave the Rat Emperor recording (`theme7.mp3`) untouched. Rendering requires NumPy and FFmpeg.
 - **World-Anchored Tips & Ascent Sequences**: In-game tips stay locked to their world positions and scroll naturally off-screen instead of sticking to the camera. Between stages, ascent transitions showcase wall kicks, shifting scenery, and elevation readouts (skip with Space, Enter, or tap).
 - **Predetermined Enemy Patrol & AI**: Ground and winged enemies follow safe, platform-computed patrol bounds (`patrol_min_x` / `patrol_max_x`) so they dynamically chase, telegraph, or charge without walking off ledges into gaps or hazards.
 - **Persistent Progression, Custom Controls & Mobile Exit UX**:
@@ -72,7 +72,7 @@ src/cathunter/
 ├── renderer.py      # Biome parallax, terrain tiles, HUD, and ascent transitions
 ├── savegame.py      # Persistent JSON run save/load/delete manager
 ├── settings.py      # Persistent JSON keybind and audio settings manager
-├── sound.py         # Playback and music changes between acts
+├── sound.py         # Music changes between stages and encounters
 ├── title.py         # Animated rooftop scene and pixel lettering
 ├── sprites.py       # Pixel-art cat, mutated rats, food bowls, beds, and orbs
 ├── storage.py       # Cross-platform storage backend (JSON file / browser localStorage)

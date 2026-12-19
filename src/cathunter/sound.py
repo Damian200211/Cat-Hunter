@@ -17,7 +17,9 @@ BOSS_THEMES: dict[str, int] = {
     "Flight Commander": 11,
     "Rat Emperor": FINAL_BOSS_THEME,
 }
-MAX_THEME = 11
+# Keep the menu, boss tracks and first slot of each act at their original IDs.
+STAGE_THEMES = (1, 12, 13, 2, 14, 15, 3, 16, 17, 4, 18, 19, 5, 20, 21)
+MAX_THEME = max(STAGE_THEMES)
 
 
 class SoundManager:
@@ -57,8 +59,11 @@ class SoundManager:
         except pygame.error:
             self.enabled = False
 
+    def set_stage(self, index: int) -> None:
+        self.set_act(STAGE_THEMES[index])
+
     def set_act(self, act: int, force: bool = False) -> None:
-        """Zero selects the title score; 6-11 select per-boss scores (7 is final boss)."""
+        """Stream one score by its asset ID, including title and encounter music."""
         act = max(TITLE_THEME, min(MAX_THEME, int(act)))
         if act == self.current_act and not force:
             return

@@ -25,6 +25,7 @@ from cathunter.constants import (
     HARD_LAND_SPEED,
     MAX_HEALTH,
     SLAM_BOUNCE_Y,
+    TILE_SIZE,
     VIRTUAL_HEIGHT,
     VIRTUAL_WIDTH,
     WINDOW_HEIGHT,
@@ -319,7 +320,7 @@ class Game:
         self.hitstop_timer = 0.0
         self._in_gravity_field = False
         self.banner_timer = 2.4
-        self.sound.set_act(index // 3 + 1)
+        self.sound.set_stage(index)
         self._snap_camera()
         if index > 0:
             self.cam_y = max(0.0, self.cam_y - 18.0)
@@ -406,24 +407,30 @@ class Game:
         if self.player.dead:
             self.deaths += 1
             self.respawn_timer = 0.45
-            for col in self.level.collectibles:
-                if col.following and not col.collected:
-                    col.reset_to_home()
+            self._record_setback()
         elif hazard_reset:
             self._return_to_checkpoint(full_heal=False)
 
-    def _return_to_checkpoint(self, full_heal: bool) -> None:
+    def _record_setback(self) -> None:
+        lost_fish = False
         for fish in self.level.collectibles:
             if fish.following:
+                lost_fish = True
                 fish.reset_to_home()
+        self.narrator.setback(lost_fish=lost_fish)
+
+    def _return_to_checkpoint(self, full_heal: bool) -> None:
+        # A fatal fall already released the fish before the respawn delay.
+        if not self.player.dead:
+            self._record_setback()
         self.player.reset_at_spawn(full_heal=full_heal)
-        self.narrator.react("again")
         for rat in self.level.rats:
             if rat.arena_start is not None and rat.alive:
                 rat.engaged = False
                 rat.telegraph_timer = 0.0
                 rat.vx = rat.vy = 0.0
                 rat.y = rat.home_y
+        self.sound.set_stage(self.level_index)
         self.projectiles.clear()
         self._snap_camera()
 
@@ -437,12 +444,12 @@ class Game:
         if rat.kind == "rat_king":
             self.floating_texts.append(FloatingText(rat.x, rat.y - 8, f"{self.level.boss_name.upper()} DEFEATED!", COL_GOLD))
             self.sound.play("win")
-            if not any(r.alive and r.kind in ("rat_king", "rat_overlord") for r in self.level.rats):
-                self.sound.set_act(self.level_index // 3 + 1)
         elif rat.kind == "rat_overlord":
             self.floating_texts.append(FloatingText(rat.x - 10, rat.y - 10, "FOLLOW HIM TO THE HATCH!", COL_GOLD))
-            if not any(r.alive and r.kind in ("rat_king", "rat_overlord") for r in self.level.rats):
-                self.sound.set_act(self.level_index // 3 + 1)
+        if rat.kind in ("rat_king", "rat_overlord") and not any(
+            r.alive and r.kind in ("rat_king", "rat_overlord") for r in self.level.rats
+        ):
+            self.sound.set_stage(self.level_index)
 
     def _finish_ending(self) -> None:
         self.narrator.stop(self.sound)
@@ -550,6 +557,7 @@ class Game:
                 self.player.spawn_x = float(cp.x + 2)
                 self.player.spawn_y = float(cp.bottom - self.player.h)
                 self.sound.play("checkpoint")
+                self.narrator.checkpoint()
                 self._spawn_burst(cp.centerx, cp.y + 4, COL_GOLD, 8)
                 self.floating_texts.append(FloatingText(cp.x - 18, cp.y - 10, "SNACK SAVED!", COL_GOLD))
 
@@ -760,7 +768,7 @@ class Game:
                                           or abs(r.x - self.player.x) < 105) for r in self.level.rats))
         if self.level.exit_rect and self.level.exit_rect.left - self.player.x < 230:
             quiet = False
-        self.narrator.update(dt, self.sound, can_start=quiet)
+        self.narrator.update(dt, self.sound, can_start=quiet, idle_time=self.player.idle_time)
         if self.narrator.key:
             # Keep the caption still through a jump or an elevator reversal.
             player_y = self.player.rect.centery - self.cam_y
@@ -791,6 +799,8 @@ class Game:
             return
 
         pr_before = self.player.rect
+        if self.player.on_ground:
+            self.narrator.ground_y = pr_before.bottom
         for mp in self.level.moving_platforms:
             old = mp.rect
             direction = mp.direction
@@ -802,6 +812,8 @@ class Game:
             # surface so subpixel easing never causes a false airborne frame.
             above = pr_before.right > old.left and pr_before.left < old.right
             if above and self.player.vy >= 0 and pr_before.bottom == old.top:
+                if mp.start_y != mp.end_y:
+                    self.narrator.react("lift")
                 self.player.x += mp.dx
                 self.player.y = mp.rect.top - self.player.h
             elif above and mp.rect.top < pr_before.bottom < old.top:
@@ -875,6 +887,10 @@ class Game:
         if events.get("footstep"):
             self.sound.play("step")
         if events.get("land"):
+            # Compare with the takeoff surface, not the apex of an ordinary jump.
+            ground_y = self.narrator.ground_y
+            if ground_y is not None and self.player.rect.bottom - ground_y >= 4 * TILE_SIZE:
+                self.narrator.react("view")
             hard_landing = float(events["land"]) > HARD_LAND_SPEED
             self.sound.play("land_hard" if hard_landing else "land")
             if hard_landing:

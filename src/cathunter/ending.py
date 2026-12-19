@@ -14,7 +14,7 @@ from cathunter.title import CREAM, AMBER, INK, blend, star
 
 VOICE_AT = 6.2
 LIGHT_AT = VOICE_AT + TIMES["home"][0] + .52  # "Which of those lights..."
-DURATION = VOICE_AT + TIMES["home"][1] + 1.2
+DURATION = VOICE_AT + TIMES["home"][-1] + 1.2
 CUES = ((1.15, "jump"), (1.95, "land_hard"), (2.42, "boss_warn"), (2.95, "break"),
         (3.46, "bite"), (3.88, "bite"), (4.23, "bite"), (4.71, "spit"), (5.05, "fish"))
 

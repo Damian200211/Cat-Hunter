@@ -1589,10 +1589,10 @@ class TestCatHunterMechanics(unittest.TestCase):
             game.start_new_game()
             game.banner_timer = 0.0
 
-            # 1. Act-evolving audio state tracks current Act 1..5 cleanly
+            # 1. Stage music follows the current level
             self.assertEqual(game.sound.current_act, 1)
             game.load_stage(13)  # Stage 14 (Act 5)
-            self.assertEqual(game.sound.current_act, 5)
+            self.assertEqual(game.sound.current_act, 20)
 
             # 2. BreakableWall shatters on Bite & leaves active_solids
             game.load_stage(0)
