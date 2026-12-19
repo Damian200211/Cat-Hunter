@@ -4,7 +4,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white)
 ![pygame-ce](https://img.shields.io/badge/Engine-pygame--ce%202.5.8-2E8B57)
-![Tests](https://img.shields.io/badge/Tests-40%20Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-46%20Passing-brightgreen)
 ![License](https://img.shields.io/badge/License-MIT-blue)
 
 ![CatHunter Gameplay Demo](assets/demo.gif)
@@ -25,20 +25,21 @@ You play as a sharp-eyed black-and-white cat on a relentless climb to the top. A
   - Tuned horizontal acceleration/friction, variable jump height, apex hang-time, coyote time, jump/dash input buffering, and corner-nudging collision correction.
   - **8-Directional Air Dash** with directional animations (horizontal, vertical, diagonal), ghost afterimages, hitstop frames, and wavedash momentum transfers.
   - **Wall Slide, Wall Jump & Stamina-Managed Climbing** with animated paw-scramble and landing crouch poses.
-  - **Interactive Traversal Elements**: Mid-air Dash Crystals, Crumble Blocks, Moving Platforms, Balloon Jump Pads, Energy Bounce Orbs, Cat Food Bowl Checkpoints, and 15 collectible Golden Fish Treats.
+  - **Expressive Character & Enemy Animations**: Multi-frame cat sprites (standing idle, stand-to-sit transition, sitting, walk, head-low prowl, airborne-suspension sprint, jump/apex/fall, cushioned landing, wall slide/climb, bite, and slam) alongside outlined quadruped mutant rats with idle/walk/attack/hurt/6-frame death collapse states.
+  - **Interactive Traversal & World Elements**: Mid-air Dash Crystals, Crumble Blocks, Moving Platforms (`crate`, `train`, `debris`, `hive`), Balloon Jump Pads, Energy Bounce Orbs, Breakable Cracked Walls (`X`), Knockable Props (cans, crates, pots, mutagen barrels), Valves/Levers/Consoles (`SwitchGate`), cyclic & escape `TideWater` basins, `GravityField` zones, Cat Food Bowl Checkpoints, and 15 Golden Fish Treats.
 - **15 Handcrafted Stages Across 5 Elevation Biomes**:
-  - **Levels 1–3 · Sewers** teach jumping, dashing, flood escapes and wall kicks before the Sewer Brute.
-  - **Levels 4–6 · Industrial Underground** introduce trains, conveyors and fan shafts leading to the Mechanized Rat.
-  - **Levels 7–9 · Above the City** take the cat from balloon jumps on neon roofs into containment labs and the fight with Experiment R-09.
-  - **Levels 10–12 · Launch Facility** connect the Gantry Defender, the windy launch tower and the Flight Commander in low gravity.
-  - **Levels 13–15 · Orbit** lead through a docking station and the Cosmic Hive to the Rat Emperor.
-- **Original soundtrack** includes a title theme, five act themes and 27 effects. Desktop and web use the same recordings. To regenerate the files, run `python scripts/score.py` with NumPy installed and FFmpeg on your path. These tools are only needed to edit the score.
-- **Ascent sequences** follow your cat between stages with wall kicks, changing scenery and an elevation readout. Press Space, Enter or tap to skip.
+  - **Levels 1–3 · Sewers** teach jumping, dashing, pump-basin tides, floodgate valves, flood escapes, and wall kicks before the Sewer Brute.
+  - **Levels 4–6 · Industrial Underground** introduce trains, conveyors, chemical vats, shutdown levers, and fan shafts leading to the Mechanized Rat.
+  - **Levels 7–9 · Above the City** take the cat from balloon jumps and cat-vents on neon roofs into containment labs and Experiment R-09.
+  - **Levels 10–12 · Launch Facility** connect the Gantry Defender, the windy launch tower, and the Flight Commander in low gravity.
+  - **Levels 13–15 · Orbit** lead through a low-gravity docking station and the Cosmic Hive to the 3-phase Rat Emperor.
+- **Original Soundtrack & Distinct Foley**: Includes a title theme, five act themes, an **intense, eerie boss theme (`theme6.mp3`)** that triggers only when the boss health bar engages (stopping the previous track cleanly on both desktop and WebAudio), and **27 redesigned, distinct sound effects**. Regenerate via `python scripts/score.py` (requires NumPy and FFmpeg only at authoring time).
+- **World-Anchored Tips & Ascent Sequences**: In-game tips stay locked to their world positions and scroll naturally off-screen instead of sticking to the camera. Between stages, ascent transitions showcase wall kicks, shifting scenery, and elevation readouts (skip with Space, Enter, or tap).
 - **Predetermined Enemy Patrol & AI**: Ground and winged enemies follow safe, platform-computed patrol bounds (`patrol_min_x` / `patrol_max_x`) so they dynamically chase, telegraph, or charge without walking off ledges into gaps or hazards.
-- **Persistent Progression & Custom Controls**:
+- **Persistent Progression, Custom Controls & Mobile Exit UX**:
   - Auto-saves run state (current stage, collected fish treats, timer, deaths, and rats hunted) to `~/.config/cathunter/save.json`, supporting **Continue**, **New Game**, and **Delete Save**.
-  - The rooftop title scene shows your selected cat skin, a changing skyline palette for each act and your saved stage and fish count.
-  - Full in-game **Settings** menu to rebind all movement, action, and system keys with automatic conflict resolution (`~/.config/cathunter/settings.json`).
+  - The rooftop title scene shows your selected cat skin, a changing skyline palette for each act, and your saved stage and fish count.
+  - Full in-game **Settings** and **Stage Select** menus with keybind rebinding, conflict resolution, assist mode, screen-shake toggle, **prominent top-right `< BACK` buttons**, and **tap-outside-to-exit** for touch devices (`~/.config/cathunter/settings.json`).
 
 ---
 
@@ -49,8 +50,9 @@ Designed with clean separation of concerns, zero external asset dependencies, an
 - **Decoupled Simulation & Rendering**: `Game` ([game.py](src/cathunter/game.py)) orchestrates an async-capable state machine, fixed-timestep simulation, combat, and keyboard + multi-touch input, while [renderer.py](src/cathunter/renderer.py) handles multi-layer biome parallax, tile styling, weather effects, boss HUD bars, and ascent transitions.
 - **Desktop & Browser Cross-Platform**: Runs natively via SDL2 or compiles to WebAssembly via Pygbag ([main.py](main.py)), automatically switching persistence between local JSON files and browser `localStorage` ([storage.py](src/cathunter/storage.py)) and rendering virtual multi-touch controls ([touch.py](src/cathunter/touch.py)) on mobile browsers.
 - **Data-Driven Entities & Physics**: [entities.py](src/cathunter/entities.py) implements axis-separated AABB collision, corner correction, coyote/buffer timers, and table-driven enemy specifications (`RAT_SPECS`).
-- **Procedural Assets & Audio**: [sprites.py](src/cathunter/sprites.py) renders pixel-art character animations and props onto `480×270` virtual surfaces scaled cleanly to the window, and [score.py](scripts/score.py) renders layered synthesizers, percussion and sound effects to the bundled audio files.
-- **Automated Verification**: [test_mechanics.py](tests/test_mechanics.py) validates physics, combat, persistence, and graph reachability across all 15 maps. [test_level_routes.py](tests/test_level_routes.py) replays movement inputs across all 15 stages with enemies disabled, checks fish collection and safe landings, exercises water retries, and checks every basin and moving platform track. See the [level design notes](docs/level-design.md) for the campaign audit and testing limits.
+- **Performance-Optimized Rendering**: [renderer.py](src/cathunter/renderer.py) caches static per-stage tile layers (`#`, `-`, `^` and moving-platform tracks), sky gradients, scrolling sewer brickwork, Earth horizon strips, and composited outlined text surfaces, while [sprites.py](src/cathunter/sprites.py) caches compiled ASCII pixel grids (`_PIXEL_ROW_CACHE`). In a 300-frame headless benchmark across 5 stages, total frame time dropped from `0.694s` to `0.382s` (**1.82× faster**, cutting `pygame.draw.rect` calls by 78%).
+- **Procedural Assets & Audio**: [sprites.py](src/cathunter/sprites.py) renders pixel-art character animations and props onto `480×270` virtual surfaces scaled cleanly to the window, and [score.py](scripts/score.py) renders layered synthesizers, percussion, and sound effects to the bundled audio files.
+- **Automated Verification**: [test_mechanics.py](tests/test_mechanics.py) validates physics, combat, persistence, interactive objects, mobile menu navigation, and graph reachability across all 15 maps. [test_level_routes.py](tests/test_level_routes.py) replays movement inputs across all 15 stages, checks fish collection and safe landings, exercises water retries, and checks every basin and moving-platform track. [test_presentation.py](tests/test_presentation.py) verifies animation poses, audio recordings, title-screen music switching, and boss-engaged music triggers. See the [level design notes](docs/level-design.md) for the campaign audit and testing limits.
 
 ### Project Structure
 
@@ -81,8 +83,8 @@ tests/              # Mechanics, campaign routes, animation and audio checks
 CatHunter compiles to **WebAssembly** via Pygbag and deploys automatically via GitHub Pages:
 
 - **Live Web Link**: `https://damian200211.github.io/Cat-Hunter/` *(published automatically on push to `master` via [.github/workflows/deploy.yml](.github/workflows/deploy.yml))*
-- **Desktop Browsers**: Use keyboard controls directly in the browser window (`Arrow Keys`/`WASD`, `Space`/`Z`, `X`/`J`, `Shift`/`K`).
-- **Phone & Tablet Browsers**: Tap anywhere to reveal the **multi-touch virtual D-pad** and **Jump / Dash / Climb** buttons, plus on-screen **Pause** (`||`) and **Restart** (`R`) controls. You can also force touch controls `ON`, `OFF`, or `AUTO` in **Settings → Touch Controls**.
+- **Desktop Browsers**: Use keyboard controls directly in the browser window (`Arrow Keys`/`WASD`, `Space`/`Z`, `X`/`J`, `C`/`L`, `Shift`/`K`).
+- **Phone & Tablet Browsers**: Tap anywhere to reveal the **multi-touch virtual D-pad** and **Jump / Dash / Bite / Climb** buttons, plus on-screen **Pause** (`||`), **Restart** (`R`), and **`< BACK`** buttons in **Settings** and **Stage Select** (you can also tap outside either panel to close it). Force touch controls `ON`, `OFF`, or `AUTO` in **Settings → Touch Controls**.
 - **Browser Saves**: Run progress and settings automatically persist in your browser's `localStorage`.
 
 ---
@@ -96,6 +98,7 @@ All keyboard bindings and touch visibility can be configured in **Settings** fro
 | Move / Aim Dash | `Arrow Keys` or `WASD` |
 | Jump / Wall Jump | `Space` or `Z` |
 | 8-Dir Air Dash | `X` or `J` |
+| Bite Attack / Downward Slam (air) | `C` or `L` (`Down + C/L` in air) |
 | Grab & Climb Walls | `Left Shift` or `K` |
 | Restart Stage | `R` |
 | Mute / Unmute SFX | `M` |
