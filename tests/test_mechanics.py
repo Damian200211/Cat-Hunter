@@ -26,7 +26,6 @@ from cathunter.touch import (
     BTN_CLIMB,
     BTN_DASH,
     BTN_JUMP,
-    DPAD_CENTER,
     RECT_PAUSE,
     RECT_RESTART,
     TouchController,
@@ -1582,7 +1581,7 @@ class TestCatHunterMechanics(unittest.TestCase):
         self.assertEqual(hulk.death_anim_timer, 0.0)
 
     def test_interactive_world_mechanics_props_switches_and_gravity(self) -> None:
-        from cathunter.entities import BreakableWall, GravityField, KnockProp, SwitchGate
+        from cathunter.entities import BreakableWall, KnockProp, SwitchGate
 
         with tempfile.TemporaryDirectory() as tmp:
             game = self._make_game(tmp)

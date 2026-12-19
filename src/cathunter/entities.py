@@ -10,7 +10,6 @@ import pygame
 from cathunter.constants import (
     AIR_ACCEL,
     AIR_DECEL,
-    BITE_BOUNCE_Y,
     BITE_COOLDOWN,
     BITE_DURATION,
     BOUNCE_SPEED_Y,
@@ -53,7 +52,6 @@ from cathunter.constants import (
     MAX_STAMINA,
     PLAYER_HEIGHT,
     PLAYER_WIDTH,
-    SLAM_BOUNCE_Y,
     SLAM_SPEED_Y,
     SOFT_LAND_DURATION,
     SUPER_JUMP_SPEED_X,

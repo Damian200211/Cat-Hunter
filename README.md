@@ -5,7 +5,10 @@
 ![Python](https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white)
 ![pygame-ce](https://img.shields.io/badge/Engine-pygame--ce%202.5.8-2E8B57)
 ![Tests](https://img.shields.io/badge/Tests-61%20Passing-brightgreen)
+![Web](https://img.shields.io/badge/Play-Browser%20%26%20Mobile-FF6B9D)
 ![License](https://img.shields.io/badge/License-MIT-blue)
+
+**[Play Live in Browser](https://damian200211.github.io/Cat-Hunter/)** · **[Level Design Notes](docs/level-design.md)** · **[Source](src/cathunter/)**
 
 ![CatHunter Gameplay Demo](assets/demo.gif)
 
@@ -15,7 +18,7 @@
 
 Deep beneath the city streets, a toxic bio-leak has mutated the underground rat population into an aggressive, evolving swarm. No longer confined to the drains, the mutant rats have begun scaling the city—overtaking fire escapes, construction cranes, storm clouds, and even an orbital lunar citadel.
 
-You play as a sharp-eyed black-and-white cat on a relentless climb to the top. Armed with lightning-fast 8-directional dashes, razor-sharp wall-climbing agility, and an instinct for golden fish treats, you must fight your way out of the sewers, cross rain-slick neon rooftops, leap across high-altitude cloud banks, and confront the **Sewer Brute** and **Rat Emperor** to end the outbreak for good.
+You play as a sharp-eyed black-and-white cat on a relentless climb to the top. Armed with lightning-fast 8-directional dashes, razor-sharp wall-climbing agility, and an instinct for golden fish treats, you must fight your way out of the sewers, cross rain-slick neon rooftops, leap across high-altitude cloud banks, and defeat six escalating bosses—from the **Sewer Brute** to the 3-phase **Rat Emperor**—to end the outbreak for good.
 
 ---
 
@@ -59,25 +62,32 @@ Designed with clean separation of concerns, zero external asset dependencies, an
 ### Project Structure
 
 ```text
-├── main.py          # Async WebAssembly (Pygbag) and standalone root entrypoint
-src/cathunter/
-├── __init__.py      # Package entrypoint
-├── __main__.py      # `python -m cathunter` runner
-├── constants.py     # Physics constants and biome color palettes
-├── ending.py        # Orbital observation deck finale
-├── narration.py     # Voice timing, line selection and subtitles
-├── entities.py      # Player physics, MutatedRat AI/routes, and interactive objects
-├── game.py          # State machine, simulation loop, menus, and input handling
-├── levels.py        # 15 ASCII level definitions and safe patrol-route computation
-├── renderer.py      # Biome parallax, terrain tiles, HUD, and ascent transitions
-├── savegame.py      # Persistent JSON run save/load/delete manager
-├── settings.py      # Persistent JSON keybind and audio settings manager
-├── sound.py         # Music changes between stages and encounters
-├── title.py         # Animated rooftop scene and pixel lettering
-├── sprites.py       # Pixel-art cat, mutated rats, food bowls, beds, and orbs
-├── storage.py       # Cross-platform storage backend (JSON file / browser localStorage)
-└── touch.py         # Multi-touch virtual D-pad, action buttons, and screen-tap handler
-tests/              # Mechanics, campaign routes, animation and audio checks
+Cat-Hunter/
+├── .github/workflows/  # Automated WebAssembly (GitHub Pages) deployment
+├── assets/             # README demo GIF and social demo video
+├── docs/               # Campaign design and playtest notes (level-design.md)
+├── main.py             # Async WebAssembly (Pygbag) and standalone root entrypoint
+├── pyproject.toml      # Project metadata, dependencies, and CLI entrypoint
+├── scripts/            # Asset/audio synthesis (score.py, soundtrack.py, loader_art.py)
+│                       # and WebAssembly HTML/WebAudio post-processor (polish_web_html.py)
+├── src/cathunter/
+│   ├── __init__.py     # Package entrypoint
+│   ├── __main__.py     # `python -m cathunter` runner
+│   ├── constants.py    # Physics tuning constants and biome color palettes
+│   ├── ending.py       # Orbital observation deck finale
+│   ├── entities.py     # Player physics, MutatedRat AI/routes, and interactive objects
+│   ├── game.py         # State machine, simulation loop, menus, and input handling
+│   ├── levels.py       # 15 handcrafted ASCII levels and safe patrol-route computation
+│   ├── narration.py    # Voice timing, line selection, and subtitles
+│   ├── renderer.py     # Cached biome parallax, terrain tiles, HUD, and ascent transitions
+│   ├── savegame.py     # Persistent run save/load/delete manager
+│   ├── settings.py     # Persistent keybind, assist, and audio settings manager
+│   ├── sound.py        # Per-stage, per-boss, and SFX audio router
+│   ├── sprites.py      # Cached procedural pixel-art cat, rats, props, and orbs
+│   ├── storage.py      # Cross-platform persistence (JSON file / browser localStorage)
+│   ├── title.py        # Animated rooftop title scene and pixel lettering
+│   └── touch.py        # Multi-touch virtual D-pad, action buttons, and tap controls
+└── tests/              # 61 headless tests: mechanics, routes, audio, and presentation
 ```
 
 ---
@@ -86,7 +96,7 @@ tests/              # Mechanics, campaign routes, animation and audio checks
 
 CatHunter compiles to **WebAssembly** via Pygbag and deploys automatically via GitHub Pages:
 
-- **Live Web Link**: `https://damian200211.github.io/Cat-Hunter/` *(published automatically on push to `master` via [.github/workflows/deploy.yml](.github/workflows/deploy.yml))*
+- **Live Web Link**: [https://damian200211.github.io/Cat-Hunter/](https://damian200211.github.io/Cat-Hunter/) *(published automatically on push to `master` via [.github/workflows/deploy.yml](.github/workflows/deploy.yml))*
 - **Desktop Browsers**: Use keyboard controls directly in the browser window (`Arrow Keys`/`WASD`, `Space`/`Z`, `X`/`J`, `C`/`L`, `Shift`/`K`).
 - **Phone & Tablet Browsers**: Tap anywhere to reveal the **multi-touch virtual D-pad** and **Jump / Dash / Bite / Climb** buttons, plus on-screen **Pause** (`||`), **Restart** (`R`), and **`< BACK`** buttons in **Settings** and **Stage Select** (you can also tap outside either panel to close it). Force touch controls `ON`, `OFF`, or `AUTO` in **Settings → Touch Controls**.
 - **Browser Saves**: Run progress and settings automatically persist in your browser's `localStorage`.
