@@ -13,6 +13,7 @@ from cathunter.title import CREAM, AMBER, INK, blend, star
 
 
 VOICE_AT = 6.2
+LIGHT_AT = VOICE_AT + TIMES["home"][0] + .52  # "Which of those lights..."
 DURATION = VOICE_AT + TIMES["home"][1] + 1.2
 CUES = ((1.15, "jump"), (1.95, "land_hard"), (2.42, "boss_warn"), (2.95, "break"),
         (3.46, "bite"), (3.88, "bite"), (4.23, "bite"), (4.71, "spit"), (5.05, "fish"))
@@ -147,13 +148,13 @@ def draw_ending(canvas, game, *, still=False):
     scene.blit(orbit(), (0, 0))
     for i in range(7):
         star(scene, (31+i*63)%220, 13+(i*73)%27, int(math.sin(t*3+i)>.65), CREAM)
-    if 7.5 < t < 9.3:
-        u = (t-7.5)/1.8
+    if LIGHT_AT - 1.8 < t < LIGHT_AT:
+        u = 1 - (LIGHT_AT-t)/1.8
         x, y = round(42+119*u), round(12+27*u)
         for i in range(15):
             color = blend(CREAM, (64, 53, 123), i/15)
             scene.set_at((x-i, y-round(i*.23)), color)
-    if 9.3 <= t < 12.7:
+    if LIGHT_AT <= t < DURATION - .7:
         # A single warm light answers the last question.
         star(scene, 184, 60, round(1+math.sin(t*4)), AMBER)
     reveal = ease((t-5)/2.4)

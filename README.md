@@ -4,7 +4,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white)
 ![pygame-ce](https://img.shields.io/badge/Engine-pygame--ce%202.5.8-2E8B57)
-![Tests](https://img.shields.io/badge/Tests-46%20Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-53%20Passing-brightgreen)
 ![License](https://img.shields.io/badge/License-MIT-blue)
 
 ![CatHunter Gameplay Demo](assets/demo.gif)
@@ -28,7 +28,7 @@ You play as a sharp-eyed black-and-white cat on a relentless climb to the top. A
   - **Expressive Character & Enemy Animations**: Multi-frame cat sprites (standing idle, stand-to-sit transition, sitting, walk, head-low prowl, airborne-suspension sprint, jump/apex/fall, cushioned landing, wall slide/climb, bite, and slam) alongside outlined quadruped mutant rats with idle/walk/attack/hurt/6-frame death collapse states.
   - **Interactive Traversal & World Elements**: Mid-air Dash Crystals, Crumble Blocks, Moving Platforms (`crate`, `train`, `debris`, `hive`), Balloon Jump Pads, Energy Bounce Orbs, Breakable Cracked Walls (`X`), Knockable Props (cans, crates, pots, mutagen barrels), Valves/Levers/Consoles (`SwitchGate`), `GravityField` zones, Cat Food Bowl Checkpoints, and 15 Golden Fish Treats.
 - **Golden fish** require a bite and a landing. Face the fish and press C or L (or tap Bite) as you reach it. In the air, release Down first to avoid a slam. Finish on a stable surface to keep the catch.
-- **Narration** plays during quiet stretches of the climb. The voice has subtitles, and the music dips during speech. The final hatch opens a short ending after the Rat Emperor fight. Tap or press Space or Enter to skip to the results.
+- **Narration** mixes questions about the hunt with dry jokes about life as a cat. The narrator follows the climb from the sewers to orbit and sometimes reacts when you bank a fish or return to a checkpoint. He waits for a quiet landing, and the music dips while he speaks. Each thought or punchline gets its own subtitle. The final hatch opens a short ending after the Rat Emperor fight. Tap or press Space or Enter to skip to the results.
 - **15 Handcrafted Stages Across 5 Elevation Biomes**:
   - **Levels 1–3 · Sewers** teach jumping, dashing, airborne fish catches, valves, and wall kicks before the Sewer Brute.
   - **Levels 4–6 · Industrial Underground** introduce trains, conveyors, chemical vats, shutdown levers, and fan shafts leading to the Mechanized Rat.
@@ -141,6 +141,6 @@ MIT License — see [LICENSE](LICENSE).
 
 ## Narration credits
 
-The dialogue in [narration.py](src/cathunter/narration.py) was synthesized offline using [Piper's US English LibriTTS high voice](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/libritts/high/MODEL_CARD), speaker 3. The recordings use slower phrasing, added pauses, EQ, compression and light reverb. Only the rendered MP3s ship with the game.
+The narrator speaks the [original dialogue](src/cathunter/narration.py) in a synthetic British English voice. The recordings were generated offline with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) using the [ONNX conversion](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) and a blend of the [voice presets](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) `bm_lewis`, `bm_george` and `bm_fable`.
 
-The voice model uses [LibriTTS](https://www.openslr.org/60/), released under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See Heiga Zen et al., [LibriTTS, a corpus derived from LibriSpeech for text-to-speech](https://arxiv.org/abs/1904.02882), 2019.
+Each line has its own pacing, emphasis and pauses. Only the finished MP3s ship with the game. Playback works offline.

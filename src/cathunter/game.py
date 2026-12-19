@@ -297,6 +297,7 @@ class Game:
 
     def load_stage(self, index: int) -> None:
         self.narrator.stop(self.sound)
+        self.narrator.enter_stage(index)
         self.level_index = index
         self.level = load_level(index)
         self.solid_tile_coords = {(gx, gy) for gx, gy, ch in self.level.tiles if ch == "#"}
@@ -416,6 +417,7 @@ class Game:
             if fish.following:
                 fish.reset_to_home()
         self.player.reset_at_spawn(full_heal=full_heal)
+        self.narrator.react("again")
         for rat in self.level.rats:
             if rat.arena_start is not None and rat.alive:
                 rat.engaged = False
@@ -589,6 +591,7 @@ class Game:
                     col.following = False
                     self.collected_fish_ids.add(col.id)
                     self.sound.play("fish")
+                    self.narrator.react("evidence")
                     self._spawn_burst(col.x, col.y, COL_GOLD, 14)
                     self.floating_texts.append(FloatingText(col.x - 16, col.y - 10, "+1 FISH TREAT!", COL_GOLD))
                     self._write_save()

@@ -17,7 +17,7 @@ from cathunter.constants import BITE_DURATION, LAND_DURATION
 from cathunter.entities import InputState, Player
 from cathunter.game import Game
 from cathunter.levels import NUM_LEVELS, load_level
-from cathunter.narration import LINES, TIMES, Narrator
+from cathunter.narration import GENERAL_LINES, JOKES, LINES, TIMES, Narrator
 from cathunter.sound import AUDIO, SoundManager
 from cathunter.sprites import draw_tuxedo_cat
 from cathunter.title import option_rect
@@ -118,7 +118,8 @@ class PresentationTests(unittest.TestCase):
         narrator.update(60, sound)
         sound.speak.assert_not_called()
         heard = set()
-        for _ in range(len(LINES)-1):
+        available = set(GENERAL_LINES) | {"hunt", "nose"}
+        for _ in available:
             narrator.update(60, sound, can_start=True)
             key = narrator.key
             self.assertNotIn(key, heard)
@@ -128,7 +129,80 @@ class PresentationTests(unittest.TestCase):
             self.assertEqual(narrator.caption, LINES[key][1])
             narrator.update(10, sound)
             self.assertIsNone(narrator.caption)
-        self.assertEqual(heard, set(LINES)-{"home"})
+        self.assertEqual(heard, available)
+
+    def test_story_lines_follow_the_climb_and_space_out_jokes(self):
+        sound = Mock()
+        narrator = Narrator()
+        narrator.rng.seed(7)
+        heard = set()
+        previous = None
+        for stage, expected in (
+            (0, {"hunt", "nose"}), (4, {"poison", "sleep"}),
+            (6, {"jump", "window", "quiet"}), (7, {"names", "research"}),
+            (10, {"chase", "box"}), (14, {"sill", "crown"}),
+        ):
+            narrator.enter_stage(stage)
+            for _ in expected:
+                narrator.update(60, sound, can_start=True)
+                key = narrator.key
+                self.assertIn(key, expected)
+                self.assertNotIn(key, heard)
+                self.assertFalse(previous in JOKES and key in JOKES)
+                previous = key
+                heard.add(key)
+                narrator.update(10, sound)
+        self.assertEqual(heard | set(GENERAL_LINES) | {"home", "again", "evidence"}, set(LINES))
+
+    def test_reactions_wait_for_safety_and_expire(self):
+        narrator = Narrator()
+        sound = Mock()
+        narrator.react("evidence")
+        narrator.update(.5, sound, can_start=True)
+        narrator.update(1, sound)
+        sound.speak.assert_not_called()
+        narrator.update(.1, sound, can_start=True)
+        sound.speak.assert_called_once_with("evidence")
+        narrator.update(6, sound)
+        narrator.react("again")
+        narrator.update(2, sound, can_start=True)
+        self.assertIsNone(narrator.key)
+        narrator.update(12, sound)
+        narrator.react("evidence")
+        self.assertIsNone(narrator.reaction)
+        narrator.react("again")
+        narrator.update(6, sound)
+        narrator.update(.1, sound, can_start=True)
+        self.assertEqual(narrator.key, "hunt")
+
+    def test_fish_reaction_requires_banking_and_cannot_follow_into_next_stage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            g = Game(True, Path(tmp)/"settings", Path(tmp)/"save")
+            g.start_new_game()
+            fish = g.level.collectibles[0]
+            fish.following = True
+            g.player.y -= 30
+            g.step(1/60, InputState())
+            self.assertIsNone(g.narrator.reaction)
+            for _ in range(30):
+                g.step(1/60, InputState())
+            self.assertTrue(fish.collected)
+            self.assertEqual(g.narrator.reaction, "evidence")
+            g.load_stage(1)
+            self.assertIsNone(g.narrator.reaction)
+
+    def test_checkpoint_reaction_and_caption_fit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            g = Game(True, Path(tmp)/"settings", Path(tmp)/"save")
+            g.start_new_game()
+            g._return_to_checkpoint(full_heal=True)
+            for _ in range(180):
+                g.step(1/60, InputState())
+            self.assertEqual(g.narrator.key, "again")
+            for key, captions in LINES.items():
+                self.assertTrue(0 < TIMES[key][0] < TIMES[key][1])
+                for text in captions:
+                    self.assertLessEqual(g.font_sm.size(text)[0] + 16, g.canvas.get_width(), key)
 
     def test_voice_mix_and_mute(self):
         manager = SoundManager()
