@@ -214,8 +214,8 @@ SCORE = [
     (128, "G A F#m Bm G A D D", [(0,71,3),(4,74,1),(5,78,2),(8,76,3),(12,73,1),(14,69,2)]),
     (142, "Bm A G F#m Em G A A", [(0,71,2),(2,74,2),(5,78,3),(8,81,2),(11,76,2),(14,73,2)]),
     (104, "D A Bm G Em Bm G A", [(0,78,3),(3,74,1),(4,81,4),(9,85,3),(12,83,2),(14,76,2)]),
-    # Boss Theme (index 6): intense, eerie Phrygian/tritone confrontation
-    (152, "Dm Eb Gm A7 Bb Edim Dm A7", [(0,74,2),(2,75,2),(5,74,1),(7,70,2),(9,76,3),(12,73,2),(14,74,2)]),
+    # Boss Theme (index 6): slow, deep, ominous Phrygian/tritone dread
+    (86, "Dm Eb Gm A7 Bb Edim Dm A7", [(0,62,4),(5,63,3),(9,61,3),(13,58,4)]),
 ]
 
 
@@ -249,31 +249,28 @@ def music(act, bpm, progression, phrase):
             pad_shape = "eerie_pad" if is_boss else "pad"
             note(down, 5.7, pitch, .085 if is_boss else .095, pad_shape, (i-1.5)*.47, .22 if is_boss else .25, .85)
         if is_boss:
-            # Relentless eerie sawtooth octave bass ostinato
-            for tick in range(8):
-                b_pitch = root + (12 if tick in (2, 6) else 0) + (1 if tick == 7 and bar % 2 else 0)
-                note(down + tick/2, .42, b_pitch, .17 if tick % 2 == 0 else .12, "saw", -.06, .004, 1.9)
-            # Pounding double-kick heartbeat & jittery metallic snare/hats
-            for b in (0, 0.5, 2, 2.5):
-                place(down+b, kick, .24)
-            for b in (1, 3):
-                place(down+b, snare, .165)
-            for tick in range(16):
-                place(down+tick/4, hat, .052 if tick % 4 == 2 else .022, .38 if tick % 2 else -.32)
-            # Eerie high glassy shimmer dripping in stereo delay
-            arp_b = [0, 2, 1, 3, 2, 0, 3, 1]
-            for tick in range(0, 8, 1 if bar >= 4 else 2):
-                pitch = chord[arp_b[tick]] + 24
-                pan = -.52 if tick % 2 else .52
-                note(down+tick/2, .85, pitch, .058, "glass", pan, .005, 1.4)
-                note(down+tick/2+.75, 1.1, pitch, .024, "sine", -pan, .01, 1.2)
-            # Threatening lead motif escalating in bars 8-15
-            if bar % 2 == 0 or bar >= 8:
+            # Deep, slow detuned sub-drone and brooding low chord swell
+            note(down, 6.2, root - 12, .20, "sine", 0, .45, .65)
+            note(down, 5.8, root, .16, "eerie_pad", -.08, .55, .75)
+            for i, pitch in enumerate(chord):
+                note(down, 6.0, pitch - 12, .062, "eerie_pad", (i-1.5)*.45, .65, .72)
+            # Slow, weighty heartbeat thud in the distance (no frantic hats/snares)
+            place(down, kick, .18)
+            place(down + 0.75, kick, .105)
+            if bar % 2 == 1:
+                note(down + 2.5, 1.8, root + (1 if bar % 4 == 3 else 6), .11, "reed", .06, .18, 1.35)
+            # Distant ominous bell toll every two bars
+            if bar % 2 == 0:
+                note(down, 4.2, root + (0 if bar % 4 == 0 else 6), .075, "bell", .32 if bar % 4 else -.32, .03, 1.1)
+                note(down + 1.5, 3.6, root + 12, .032, "sine", -.32 if bar % 4 else .32, .08, 1.0)
+            # Sparse, haunting low-register motif drifting across empty space
+            if bar % 2 == 0:
                 for i, (on, pitch, dur) in enumerate(phrase):
-                    lead_p = pitch + (12 if bar >= 12 and i in (2, 4) else 0)
                     start = down + on/2
-                    note(start, dur/2+.25, lead_p, .135, "saw" if bar >= 8 else "reed", -.08, .01, 1.0)
-                    note(start+.5, dur/2+.4, lead_p-1, .036, "glass", .58, .015, 1.1)
+                    note(start, dur/2 + .85, pitch, .098, "reed", -.06, .09, .95)
+                    note(start + .9, dur/2 + 1.2, pitch, .032, "sine", .52, .12, .85)
+                    if i in (1, 3):
+                        note(start + 1.35, dur/2 + 1.1, pitch - 1, .022, "glass", -.56, .08, 1.0)
             continue
         for b in ([0] if act == 0 else [0, 1.5, 2.75] if act in (2,4) else [0, 2.5]):
             note(down+b, 3.8 if act == 0 else 1.48, root+(12 if b == 1.5 else 0), .21, "pluck")
@@ -301,8 +298,8 @@ def music(act, bpm, progression, phrase):
                 note(start, dur/2+.35, pitch, .123, kind, -.08, .018, .95)
                 for delay, level, pan in ((.75,.039,.58),(1.5,.018,-.64)):
                     note(start+delay, dur/2+.48, pitch, level, "sine", pan)
-    master = np.tanh(mix*1.55)
-    master *= (.088 if act in (0, 6) else .069) / np.sqrt(np.mean(master**2))
+    master = np.tanh(mix * (1.35 if act == 6 else 1.55))
+    master *= (.088 if act == 0 else .078 if act == 6 else .069) / np.sqrt(np.mean(master**2))
     subprocess.run(["ffmpeg","-loglevel","error","-y","-f","f32le","-ar",str(RATE),"-ac","2",
                     "-i","-","-b:a","96k",str(OUT / f"theme{act}.mp3")],
                    input=master.astype("<f4").tobytes(), check=True)
