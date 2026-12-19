@@ -8,6 +8,7 @@ import pygame
 AUDIO = Path(__file__).resolve().parent / "assets" / "audio"
 TITLE_THEME = 0
 BOSS_THEME = 6
+FINAL_BOSS_THEME = 7
 
 
 class SoundManager:
@@ -45,8 +46,8 @@ class SoundManager:
             self.enabled = False
 
     def set_act(self, act: int, force: bool = False) -> None:
-        """Zero selects the title score, 6 selects the eerie boss score."""
-        act = max(TITLE_THEME, min(BOSS_THEME, int(act)))
+        """Zero selects the title score, 6 selects boss score, 7 selects final boss score."""
+        act = max(TITLE_THEME, min(FINAL_BOSS_THEME, int(act)))
         if act == self.current_act and not force:
             return
         self.current_act = act

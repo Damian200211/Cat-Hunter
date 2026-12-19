@@ -88,6 +88,12 @@ class PresentationTests(unittest.TestCase):
             self.assertEqual(g.sound.current_act, 6)
             g.load_stage(14)
             self.assertEqual(g.sound.current_act, 5)
+            boss15 = next(r for r in g.level.rats if r.kind == "rat_overlord")
+            g.player.x = boss15.x - 40
+            g.player.y = boss15.y
+            g.step(1 / 60, InputState())
+            self.assertTrue(boss15.engaged)
+            self.assertEqual(g.sound.current_act, 7)
 
     def test_recordings_and_mixer_playback(self):
         clips = list(AUDIO.glob("*.wav"))
